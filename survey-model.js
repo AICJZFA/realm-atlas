@@ -172,6 +172,10 @@ function surveyScene(src,civil){
    leg.rotation.x=moving?sign*Math.sin(step)*.5:0
    arm.rotation.x=-leg.rotation.x*.74
   }
+  const light=life.daylight,wet=life.weather!=='晴'
+  sky.intensity=(life.inside?1.65:.68+1.26*light)*(wet?.9:1)
+  sun.intensity=(life.inside?1.3:2.35*light)*(wet?.62:1)
+  sun.color.set(light<.35?'#9bbafa':light<.7?'#ffc481':'#ffedcc')
   sun.target.position.copy(actor.position)
   sun.position.copy(actor.position).add(sunlight)
   for(const patch of map.patches.values()){

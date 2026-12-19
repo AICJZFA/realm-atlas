@@ -1,7 +1,10 @@
 'use strict'
 // Render adapters. Only this backend knows how batched door vertices are stored.
-function timberHouse({p,w,b,h,keep,d,role,entrance:{half:gap,height}},{props,roads,quad,post,color}){
-  const timber='#52362b',cream=keep?'#c3b7a2':'#f0d7a5',cap=keep?'#294968':color
+function timberHouse({p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,height}},{props,roads,quad,post,color}){
+  const timber=profile==='harbor'?'#364452':'#52362b'
+  const cream=keep?'#c3b7a2':profile==='adobe'?'#e2ae76':profile==='nordic'?'#bb9064':band==='work'?'#b8ab98':'#f0d7a5'
+  const rise=profile==='nordic'?.042:profile==='adobe'?.009:.026
+  const cap=keep?'#294968':color
   const panel=(x,y,l,t,col,depth=b+.001)=>quad(p(x,depth,l),p(y,depth,l),p(y,depth,t),p(x,depth,t),col)
   for(const s of [-1,1]){
    if(s<0)panel(-w,w,-.014,h,cream,-b)
@@ -24,8 +27,8 @@ function timberHouse({p,w,b,h,keep,d,role,entrance:{half:gap,height}},{props,roa
      flank(y-.0006,y+.0006,l+.006,l+.016,timber,.0015)
     }
    }
-   props.emit(p(s*w,-b,h),p(s*w,b,h),p(s*w,0,h+.025),cream)
-   quad(p(-w-.005,s*(b+.006),h-.002),p(w+.005,s*(b+.006),h-.002),p(w+.005,0,h+.026),p(-w-.005,0,h+.026),cap)
+   props.emit(p(s*w,-b,h),p(s*w,b,h),p(s*w,0,h+rise-.001),cream)
+   quad(p(-w-.005,s*(b+.006),h-.002),p(w+.005,s*(b+.006),h-.002),p(w+.005,0,h+rise),p(-w-.005,0,h+rise),cap)
    const x=s*(w-.002)
    panel(x-.002,x+.002,0,h,timber)
    for(let l=.01;l<h-.011;l+=.024){
@@ -39,6 +42,19 @@ function timberHouse({p,w,b,h,keep,d,role,entrance:{half:gap,height}},{props,roa
   for(const x of [-.012,.012])panel(x-.001,x+.001,0,.024,timber,b+.001)
   panel(-.013,.013,height,.025,timber,b+.001)
   quad(p(-w,-b,.001),p(w,-b,.001),p(w,b,.001),p(-w,b,.001),'#906446',roads)
+  if(loft){
+   const {x0,x1,y0,y1,top}=loft
+   const walk=(x,y)=>p(x,y,.001+top*clamp((y0-y)/(y0-y1),0,1))
+   for(let k=0;k<12;k++){
+    const y=y0+(y1-y0)*k/12,Y=y0+(y1-y0)*(k+1)/12
+    quad(walk(x0,y),walk(x1,y),walk(x1,Y),walk(x0,Y),k%2?'#986137':'#704127',roads)
+    post(walk(x0,y),.001,0,.006,timber)
+   }
+   quad(walk(x0,y1),walk(x1,y1),walk(x1,-b),walk(x0,-b),'#956641',roads)
+   quad(walk(x0,y0),walk(x0,-b),p(x0,-b,.001),p(x0,y0,.001),timber)
+   post(walk(x0+.009,-b+.009),.004,0,.006,'#bf893e')
+   post(walk(x0+.009,-b+.009),.003,.006,.006,'#8fd8ed',0)
+  }
   const start=props.pos.length
   panel(-gap,gap,0,height,timber,b)
   panel(-.009,.009,.001,.021,'#905135',b+.0005)
@@ -150,8 +166,13 @@ function realmActors(model,room){
     b(work.x,work.y,.036,.13,.243,.012,'#ece0b5')
     b(work.x,work.y-.04,.048,.13,.163,.008,'#576886')
    }
-   for(let k=0;k<4;k++)b(shelf.x,shelf.y,k*.063,.115,.36,.01,'#664633')
-   for(let k=0;k<33;k++)b(shelf.x-.02,shelf.y-.15+k%11*.029,Math.floor(k/11)*.063+.01,.064,.023,.046,['#875441','#466765','#b48549'][k%3])
+   if(!h.loft)for(let k=0;k<4;k++)b(shelf.x,shelf.y,k*.063,.115,.36,.01,'#664633')
+   if(!h.loft)for(let k=0;k<33;k++)b(shelf.x-.02,shelf.y-.15+k%11*.029,Math.floor(k/11)*.063+.01,.064,.023,.046,['#875441','#466765','#b48549'][k%3])
+  })
+  if(h.loft)model(room,(_,box)=>{
+   const level=h.loft.top*walkScale/.6
+   box(shelf.x,shelf.y,.07,.08,level,.1,'#805234')
+   for(let i=0;i<5;i++)box(shelf.x-.027+i*.013,shelf.y,.011,.078,level+.1,.04,i%2?'#775156':'#526f71')
   })
   const host=person(h.host,room)
   host.pos.set(h.host.x,h.host.y,0);host.actor.rotation.z=pi;host.actor.scale.setScalar(1.55)

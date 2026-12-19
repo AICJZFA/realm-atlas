@@ -100,6 +100,10 @@ const survey=(()=>{
    else showInfo()
   }
   life.use=()=>{back.focus({preventScroll:true});stopTravel();life.interact();start()}
+  life.walk=f=>{
+   stopTravel()
+   go=local.map.current.frame.toWorld(f.x,f.y).setZ(0);goal=0;start()
+  }
   life.choose=item=>{
    back.focus({preventScroll:true})
    stopTravel()
@@ -107,19 +111,18 @@ const survey=(()=>{
    const q=frame.toLocal(p.x,p.y),end=frame.toLocal(item.pos.x,item.pos.y)
    if(!end)return
    let a=Math.atan2(q.y,q.x),d=q.length(),b=Math.atan2(end.y,end.x)
-   const ring=item.kind==='npc'?item.d:item.side===-1||item.d<.5?.425:.65
+   const ring=item.kind==='npc'?item.d:item.laneRadius
    const add=(a,d)=>route.push(frame.toWorld(Math.cos(a)*d,Math.sin(a)*d))
    const arc=(to,r)=>{
     const delta=Math.atan2(Math.sin(to-a),Math.cos(to-a)),count=Math.ceil(Math.abs(delta)/.085)
     for(let k=1;k<=count;k++)add(a+delta*k/count,r)
     a=to
    }
-   if(d>.74||d<.27){a=town.axes.reduce((x,y)=>Math.cos(y-a)>Math.cos(x-a)?y:x);add(a,d)}
-   if(town.plots.length>12&&d>.55&&ring<.5||d<=.55&&ring>.5){
-    const r=d>.55?.65:.425
-    add(a,r);arc(town.axes.reduce((x,y)=>Math.cos(y-a)>Math.cos(x-a)?y:x),r)
-   }
-   add(a,ring);arc(b,ring)
+   const nearest=town.city?[.205,.425,.65].reduce((r,x)=>Math.abs(x-d)<Math.abs(r-d)?x:r):.425
+   const avenue=town.axes.reduce((x,y)=>Math.cos(y-a)>Math.cos(x-a)?y:x)
+   add(a,nearest)
+   if(nearest!==ring){arc(avenue,nearest);add(a,ring)}
+   arc(b,ring)
    route.push(item.pos.clone().setZ(0))
    go=route.shift();destination=life.target=item;start()
   }
@@ -386,6 +389,13 @@ const survey=(()=>{
  $('#surveyView').onclick=toggleView
  $('#surveyReset').onclick=reset
  $('#surveyLayer').onclick=()=>{civil=!civil;load(true);start()}
+ $('#journalButton').onclick=()=>{
+  if(!local||dir)return
+  stopTravel()
+  if(local.life.talking)local.life.close()
+  else local.life.bag()
+  start()
+ }
  $('#surveyTerrain').onclick=()=>edit(1)
  $('#surveyCivic').onclick=()=>edit(CIV)
  $('#surveyNote').onclick=()=>edit('note')

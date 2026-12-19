@@ -10,6 +10,9 @@ function realmLife(scene,map,model){
   journeys.set(world,Realm.decode(saved))
  }
  const story=journeys.get(world)
+ const sim=Seasons.create(story,world.terrainSeed),farms=farmViews(scene,map,model)
+ let player,saveTimer=0,day=-1
+ const clock=$('#journeyClock')
  function persist(){
   try{localStorage.setItem(saveKey,Realm.encode(story))}catch(e){console.warn('旅程保存失败',e)}
  }
@@ -59,6 +62,12 @@ function realmLife(scene,map,model){
  function close(){panel.hidden=true;active=null;persist()}
  const text=(tag,str)=>{const e=document.createElement(tag);e.textContent=str;panel.append(e)}
  const option=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{fn();persist()};panel.append(b)}
+ const journal=journeyMenus(sim,story,{text,option,panel,
+  pause(){active='journal'},walk:f=>api.walk(f),
+  place(){return {tile:patch.id,terrain:patch.terrain,inside,local:patch.frame.toLocal(player.x,player.y)}},
+  refresh(){farms.update(sim);api.resume()},
+  close(){close();api.resume()}
+ })
  function inspect(kind,msg){
   active=kind;panel.hidden=false;panel.replaceChildren()
   const key=inside?.key+'/chest'
@@ -68,24 +77,24 @@ function realmLife(scene,map,model){
   const again=str=>inspect(kind,str)
   if(msg)text('p',msg)
   if(kind==='chest'){
-   text('p','箱内　面包 × '+chest.bread+'　月草 × '+chest.herbs)
-   for(const [id,name] of [['bread','面包'],['herbs','月草']]){
-    for(const sign of [1,-1]){
-     if((sign===1?chest:story)[id]<=0)continue
-     option((sign===1?'取出':'存放')+name,()=>{
-      Realm.transfer(story,key,id,sign);again()
-     })
+   const locked=inside.keep&&(story.trust.get(inside.host.key)||0)<2
+   if(locked)text('p','这是管家的私人物品。与管家的好感达到 2 后可以使用。')
+   else{
+    text('p','箱内　'+(Object.keys(Seasons.names).filter(id=>chest[id]).map(id=>Seasons.names[id]+' × '+chest[id]).join('　')||'空'))
+    for(const [id,name] of Object.entries(Seasons.names))for(const sign of [1,-1]){
+     if(!(sign===1?chest[id]:sim.count(id)))continue
+     option((sign===1?'取出':'存放')+name,()=>again(sim.store(key,id,sign)?'':'空间不足'))
     }
    }
   }else if(kind==='shelf'){
    text('p','《北地行记》　白霜封山时，旅人把月草捣碎，在药房的炼金台上调成回春露。')
    option('翻到下一页',()=>again('边注　每座屋子的木箱都独立保管行囊。记得回到原来的房间。'))
   }else if(kind==='bed'){
-   option('休息至体力恢复',()=>{story.energy=100;story.time+=90;again('你休息了一会儿，街上已换了一班巡卫。')})
+   option('休息至体力恢复',()=>{story.energy=100;sim.advance(90);again('你休息了一会儿，街上已换了一班巡卫。')})
   }else if(kind==='alchemy'){
    option('调制回春露 · 月草 1',()=>{
     if(!story.herbs)return again('缺少月草。')
-    story.herbs--;story.energy=100;again('饮下回春露，体力已恢复。')
+    sim.change({herbs:1});story.energy=100;again('饮下回春露，体力已恢复。')
    })
   }else{
    if(story.task)text('p','委托　带月草给 '+story.task.name+' · 地块 #'+(Number(story.task.key.split('/')[0])+1))
@@ -101,24 +110,47 @@ function realmLife(scene,map,model){
   const lines={'巡城卫士':'城门外有狼群。夜里沿着灯火走，别独自穿林。','炼金师':'月草要在露水干透前研碎，药性才留得住。','商旅':'我带来了北方的月草。法师们最近都在收购它。','吟游诗人':'你听过银鹿王的歌吗？他拿一柄断剑换回了春天。','信使':'这一袋封蜡信，要赶在钟声响起前送到。','林地法师':'山上的雪融了，古树正在醒来。','铁匠':'星铁要淬三次火，剑刃才能承受附魔。','牧羊人':'小羊总爱钻进庄园的麦田。','管家':'领主正在议事，访客可以在大厅等候。','店主':'欢迎到访，炉火边还有空位。'}
   text('p',msg||lines[n.job])
   if(story.task)text('small','委托　为 '+story.task.name+' 送去一束月草')
+  if(trust>=3)text('p','老朋友，欢迎回来。'+(story.cleared.has(key)?'上次的月草帮了我大忙。':'每季第七日，城里有节庆赠礼。'))
   if(!trust)option('自我介绍',()=>{story.trust.set(key,1);talk(n,'很高兴认识你，旅人。我会记住你的名字。')})
   option('打听消息',()=>talk(n,'沿环路找商旅可以买到月草。俯视地图时，点选屋名可以走到门前。'))
-  if(['商旅','炼金师','店主'].includes(n.job))option('买月草 · 3 金铢',()=>{
-   if(story.gold<3)return talk(n,'你的钱袋有些轻。')
-   story.gold-=3;story.herbs++;talk(n,'收好这束月草。')
-  })
+  const date=sim.calendar()
+  text('small',(n.activity||'接待访客')+'　'+date.title+(sim.s.gifts[key]===date.day?'　今日已送礼':''))
+  if(sim.s.gifts[key]!==date.day)for(const id of ['bread','herbs','wool'])if(sim.count(id)){
+   option('赠送'+Seasons.names[id],()=>talk(n,sim.gift(n,id)?'谢谢，我会记住这份心意。':'今天已经收到过礼物了。'))
+  }
+  if(['商旅','炼金师','店主'].includes(n.job)){
+   if(date.open){
+    for(const id of ['herbs','seed','bulb','bread']){
+     const price=sim.price(patch.id,id,true)
+     option('买'+Seasons.names[id]+' · '+price+' 金铢',()=>talk(n,sim.trade(patch.id,id,true)?'收好你的货物。':'金铢不足或行囊已满。'))
+    }
+    for(const id of Object.keys(Seasons.prices))if(sim.count(id)){
+     option('卖'+Seasons.names[id]+' · '+sim.price(patch.id,id,false)+' 金铢',()=>talk(n,sim.trade(patch.id,id,false)?'成交。':'没有可出售的物品。'))
+    }
+   }else text('p','今天打烊了，明早七点再来吧。')
+  }
   if(!story.task&&!story.cleared.has(key))option('接受委托',()=>{
    story.task={key,name:n.name};talk(n,'请替我带来一束月草。我愿意付八枚金铢。')
   })
   if(story.task?.key===key)option('交付月草',()=>{
    if(!story.herbs)return talk(n,'还没找到吗？去问问商旅吧。')
-   story.herbs--;story.gold+=8;story.trust.set(key,trust+3);story.task=null;story.cleared.add(key);talk(n,'愿星辰照亮你的旅程。收下这八枚金铢吧。')
+   sim.change({herbs:1},{gold:8});story.trust.set(key,trust+3);story.task=null;story.cleared.add(key);talk(n,'愿星辰照亮你的旅程。收下这八枚金铢吧。')
   })
   option('告辞',()=>{close();api.resume()})
  }
  function tick(p,dt){
   if(patch!==map.current)setup(map.current)
-  elapsed+=dt;story.time+=dt
+  player=p
+  if(!active){
+   elapsed+=dt;story.time+=dt;sim.advance(dt*3)
+   saveTimer+=dt
+   if(saveTimer>20){persist();saveTimer=0}
+  }
+  const date=sim.calendar()
+  const light=api.daylight
+  $('#survey').style.setProperty('--night',Math.max(0,(1-light)*.71))
+  if(clock.textContent!==date.title)clock.textContent=date.title
+  if(day!==date.day||map.pending||Object.keys(sim.s.farms).length){farms.update(sim);day=date.day}
   const town=patch.terrain.town
   near=null
   let closest,entered
@@ -133,10 +165,10 @@ function realmLife(scene,map,model){
     continue
    }
    if(n===active||n===api.target)continue
-   const cycle=(story.time+n.id*13)%36,walk=cycle<29
-   const a=n.a+(Math.floor((story.time+n.id*13)/36)*29+Math.min(cycle,29))*.025*(n.id%2?1:-1)
+   const {angle:a,walk,reverse,label}=sim.schedule(n,town)
+   n.activity=label
    const waypoint=V(Math.cos(a)*n.d,Math.sin(a)*n.d)
-   n.pos.copy(point(waypoint));n.face(a+(n.id%2?0:pi))
+   n.pos.copy(point(waypoint));n.face(a+(reverse?pi:0))
    n.animate(walk,elapsed)
   }
   interior(entered||closest)
@@ -152,6 +184,10 @@ function realmLife(scene,map,model){
   if(inside){
    const f=Realm.target(inside,inside.coords(q.x,q.y))
    if(f)near=f.action==='talk'?host:f
+  }
+  if(!inside&&!near&&sim.s.farms[patch.id]){
+   const f=sim.s.farms[patch.id],pos=patch.frame.toLocal(p.x,p.y)
+   if(Math.hypot(pos.x-f.x,pos.y-f.y)<.05)near={object:'农场',action:'farm'}
   }
   if(lid)lid(active==='chest',dt)
   prompt.hidden=!!active||!near
@@ -170,11 +206,14 @@ function realmLife(scene,map,model){
    if(!hide){used.push({x,y});n.label.style.left=x+'px';n.label.style.top=y+'px'}
   }
  }
- const api={tick,draw,close,bag:()=>inspect('bag'),interact(n=near){if(n&&!(n.open&&n.inDoorway))n.object?inspect(n.action):n.kind==='npc'?talk(n):toggle(n)},
-  exert(d){story.energy=Math.max(0,story.energy-d*.68)},
+ const api={tick,draw,close,bag:()=>journal(),interact(n=near){if(n&&!(n.open&&n.inDoorway))n.action==='farm'?journal('田园'):n.object?inspect(n.action):n.kind==='npc'?talk(n):toggle(n)},
+  exert(d){story.energy=Math.max(0,story.energy-d*(sim.s.equipped==='rune'?.32:.68))},
   get rested(){return story.energy>0},
-  get inside(){return inside},get talking(){return !!active},get busy(){return items.length>0&&(!active||active==='chest')},
-  dispose(){close();labels.replaceChildren();prompt.hidden=true}}
+  get inside(){return inside},get talking(){return !!active},get busy(){return !active||active==='chest'},
+  get daylight(){return .18+.82*clamp(Math.sin((sim.s.minutes%1440-360)*pi/720)+.21,0,1)},
+  get weather(){return sim.calendar().weather},get farm(){return sim.s.farms[patch.id]},
+  dispose(){farms.dispose();window.removeEventListener('pagehide',persist);close();labels.replaceChildren();prompt.hidden=true}}
+ window.addEventListener('pagehide',persist)
  prompt.onclick=()=>api.use()
  return api
 }

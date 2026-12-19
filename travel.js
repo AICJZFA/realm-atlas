@@ -41,6 +41,12 @@ function travelWorld(civil){
   }
   group.exit=exit
  }
+ // Overview icons exaggerate widths. Each walking port is shared by both banks.
+ for(const [id,links] of plan.roads)for(const [n,gate] of links){
+  const rank=Math.max(rankOf(sites.get(id)),rankOf(sites.get(n)))
+  gate.width=gate.trail!==undefined?.076:rank>=4?.084:.078
+ }
+ for(const span of plan.spans.values())span.first.width=span.last.width=.082
  const altitude=i=>(radius(i)-1)/unit*groundScale
  const type=i=>world.tiles[i][0]
  const water=i=>(heights[i]?.level-1)/unit*groundScale||0
