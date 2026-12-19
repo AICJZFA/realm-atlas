@@ -431,7 +431,7 @@ function controls(remove){
  let box=el('div','',form);box.className='actions'
  if(remove)box.append(action('删除',remove))
  box.append(action('取消',()=>dialog.close()))
- let b=el('button','保存',box);b.className='primary'
+ let b=el('button','保存',box);b.type='submit';b.className='primary'
 }
 function editCell(tileId,index=-1){
  const p=world.sites[index]||society().byId.get(tileId)||{},old=snapshot()
@@ -529,26 +529,24 @@ $('#project').onclick=()=>{
   if(previous)backup=validate(JSON.parse(previous))
  }catch{}
  modal('星球管理',()=>{
-  const f=+density.value
+  const {seed:number,version,f}=parseSeed(seed.value,+density.value)
   if(source.value==='same'&&world.sites.length>cellCount(f)){
    status('当前已有 '+world.sites.length+' 条地块资料，请选择能容纳全部资料的地块数量。')
    return
   }
   if(source.value==='same'&&f===world.frequency){
-   world.name=name.value.trim();world.terrainSeed=+seed.value
+   world.name=name.value.trim();world.terrainSeed=number
    changed(old);return
   }
   if(source.value==='same')world=remap(world,f)
   else {
    const reset=source.value==='natural',restore=source.value==='restore'
-   const next=restore?backup:reset?naturalPlanet(f,+seed.value):sample(source.value==='empty',f)
-   if(reset||restore){
-    try{localStorage.setItem(backupKey,old)}
-    catch{status('无法备份原地图，已保留原星球。请先导出地图备份并检查浏览器存储空间。');return}
-   }
+   const next=restore?backup:reset?naturalPlanet(f,number,version):sample(source.value==='empty',f)
+   try{localStorage.setItem(backupKey,old)}
+   catch{status('无法备份原地图，已保留原星球。请先导出地图备份并检查浏览器存储空间。');return}
    world=next;sel=[0,0,0,0];tab=source.value==='empty'?1:0
   }
-  if(source.value!=='restore'){world.name=name.value.trim();world.terrainSeed=+seed.value}
+  if(source.value!=='restore'){world.name=name.value.trim();world.terrainSeed=number}
   paintStyle='';lastPaint=-1;placeLevel=defaultLevels[sel[1]];mag=1;angle=-22;tilt=25;resetPlane();adjustId=-1;brush=1;op=0;erase=false;layers[1]=true;turning=false
   changed(old)
   if(source.value==='natural')status('已重建自然星球，原地图可在「星球」中恢复。')
@@ -557,25 +555,63 @@ $('#project').onclick=()=>{
  let name=field('名称',world.name)
  let source=field('地图','','select')
  source.add(new Option('保留当前地图','same'));source.add(new Option('新建空白星球','empty'));source.add(new Option('恢复示例群岛','demo'))
- source.add(new Option('重建自然星球','natural'))
+ source.add(new Option('生成 / 导入种子世界','natural'))
  if(backup)source.add(new Option('恢复备份 · '+backup.name,'restore'))
  let density=field('地块数量','','select')
  sizes.forEach(f=>density.add(new Option(cellCount(f)+' 块　'+(f===0?'足球':f===6?'大块':f===10?'中等':f===14?'精细':'超精细'),f)))
  density.value=world.frequency
- const seed=field('地貌种子',world.terrainSeed,'number',4294967295)
- seed.min=0;seed.step=1;seed.id='terrainSeed'
- const randomize=action('换一组',()=>{seed.value=crypto.getRandomValues(new Uint32Array(1))[0]})
- seed.parentElement.append(randomize)
+ const seed=field('世界种子',world.terrainSeed,'text',80)
+ seed.id='terrainSeed';seed.autocomplete='off'
+ const row=el('div','',form);row.className='seedTools'
+ const code=el('output','',row)
+ function preview(){
+  const natural=source.value==='natural',restore=source.value==='restore'
+  copy.textContent='复制码'
+  seed.setCustomValidity('')
+  try{
+   const parsed=parseSeed(seed.value,+density.value)
+   if(natural&&/^RA[01]-/i.test(seed.value.trim()))density.value=parsed.f
+   const v=natural?parsed.version:restore?backup.generator:world.generator
+   code.textContent=seedCode(+density.value,parsed.seed,v===1?1:0)
+   copy.disabled=false
+  }catch(e){seed.setCustomValidity(e.message);code.textContent=e.message;copy.disabled=true}
+ }
+ const copy=action('复制码',async()=>{
+  try{await navigator.clipboard.writeText(code.textContent);copy.textContent='已复制'}
+  catch{const range=document.createRange();range.selectNodeContents(code);getSelection().removeAllRanges();getSelection().addRange(range);copy.textContent='按 Ctrl+C'}
+ })
+ const randomize=action('随机',()=>{
+  if(source.value!=='natural'){source.value='natural';source.onchange()}
+  seed.value=crypto.getRandomValues(new Uint32Array(1))[0];preview()
+ })
+ row.append(copy,randomize)
+ seed.oninput=()=>{
+  copy.textContent='复制码'
+  if(source.value!=='natural'){
+   const input=seed.value
+   source.value='natural';source.onchange();seed.value=input
+  }
+  preview()
+ }
+ density.onchange=()=>{
+  if(/^RA[01]-/i.test(seed.value.trim())){
+   try{const p=parseSeed(seed.value,+density.value);seed.value=seedCode(+density.value,p.seed,p.version)}catch{}
+  }
+  preview()
+ }
  const instructions=el('small','',form),note=el('p','',form)
  source.onchange=()=>{
   const mode=source.value,restore=mode==='restore'
   name.disabled=density.disabled=seed.disabled=randomize.disabled=restore
   name.value=restore?backup.name:mode==='natural'?'岚海星':mode==='same'?world.name:mode==='empty'?'未命名星球':'晨曦群岛'
   seed.value=restore?backup.terrainSeed:mode==='same'?world.terrainSeed:defaultTerrainSeed
+  if(mode==='natural'&&world.generator===1)seed.value=world.terrainSeed
   if(restore)density.value=backup.frequency
   else if(source.dataset.last==='restore')density.value=world.frequency
-  source.dataset.last=mode
-  instructions.textContent=restore?'将备份与当前地图互换。':mode==='natural'?'根据种子生成大陆、山脉、流域、气候带和聚落。':'种子决定自动样式和模型细节。更换种子保留地形、海拔及手动指定的样式。'
+  source.dataset.last=mode;preview()
+  const submit=form.querySelector('button[type=submit]')
+  if(submit)submit.textContent=mode==='natural'?'生成世界':'保存'
+  instructions.textContent=restore?'将备份与当前地图互换。':mode==='natural'?'支持文字、数字或 RA 世界码，完整码会自动选择地块数量。':'输入新种子将切换到生成模式。世界码只重建自然初始地图，不含手工编辑或旅程。'
   note.textContent=mode==='natural'||restore?'当前地图将保留为本机备份，之后可从本菜单恢复。只保留最近一次备份。':'改变地块数量会重新分配地形、领土与标注。标注优先匹配最近的空闲地块。可撤销。'
  }
  source.onchange()

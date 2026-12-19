@@ -2,10 +2,35 @@
 
 // Globe-space continental shelves and mountain belts, with seeded coast
 // erosion. The same relief is sampled at all five grid resolutions.
-function naturalPlanet(f=14,seed=defaultTerrainSeed){
+// A seed describes the initial world only. No player data is embedded.
+function seedCode(f,seed,version=1){
+ return 'RA'+version+'-'+f+'-'+seed.toString(36).toUpperCase().padStart(7,'0')
+}
+function parseSeed(raw,f){
+ const text=raw.trim().normalize('NFC')
+ if(!text||text.length>80)throw Error('请输入数字、文字或完整世界码')
+ const m=/^RA([01])-(0|6|10|14|18)-([A-Z0-9]{7})$/i.exec(text)
+ let seed,version=1
+ if(m){version=+m[1];f=+m[2];seed=parseInt(m[3],36)}
+ else if(/^RA\d+-/i.test(text))throw Error('世界码的版本、规格或长度有误')
+ else if(/^\d+$/.test(text))seed=Number(text)
+ else{
+  seed=2166136261
+  for(const c of text)seed=Math.imul(seed^c.codePointAt(0),16777619)>>>0
+ }
+ if(seed>4294967295||!sizes.includes(f))throw Error('数字种子范围为 0 至 4294967295')
+ return {seed,f,version,code:seedCode(f,seed,version)}
+}
+function naturalPlanet(f=14,seed=defaultTerrainSeed,version=1){
  const planet=sample(true,f),grid=gridFor(f),n=grid.length
  planet.terrainSeed=seed;planet.name='岚海星'
- const point=([lat,lon])=>direction({lat,lon})
+ if(version)planet.generator=version
+ const roll=n=>hash32(seed^Math.imul(n,2654435761))/4294967296
+ const rotation=new T.Euler((roll(1)-.5)*1.45,roll(2)*2*pi,(roll(3)-.5)*.85)
+ const point=([lat,lon])=>{
+  const p=direction({lat,lon})
+  return version?p.applyEuler(rotation):p
+ }
  const masses=[
   [43,-60,33],[35,-20,30],[10,-49,26],[11,-79,12],[62,-94,13],
   [-21,-7,26],[-39,-28,23],[-56,-37,13],[-17,23,10],
@@ -13,7 +38,7 @@ function naturalPlanet(f=14,seed=defaultTerrainSeed){
   [-25,82,15],[-41,103,21],[-44,125,13],[-18,130,7],
   [22,-159,23],[-7,-135,28],[-34,-116,19],[-45,-94,13],[52,176,11],
   [-83,156,19],[-75,-166,15],[-73,8,10]
- ].map(([lat,lon,r])=>[point([lat,lon]),2*Math.sin(r*.825*deg/2)])
+ ].map(([lat,lon,r],i)=>[point([lat,lon]),2*Math.sin(r*.825*deg/2)*(version?.78+.44*roll(40+i):1)])
  const chains=[
   [[63,-74],[48,-59],[39,-50],[33,-28],[25,-17],[11,-21]],
   [[37,-75],[18,-63],[-3,-59]], [[-12,-13],[-30,-25],[-47,-34],[-59,-36]],
@@ -79,6 +104,17 @@ function naturalPlanet(f=14,seed=defaultTerrainSeed){
   c.type=c.mountain?MOUNTAIN:cold>.91||region.latitude>73?SNOW:
    c.rain<-.36&&cold<.61&&region.latitude>10&&c.h<3.3?SAND:
    c.rain>.125&&cold<.87?FOREST:PLAIN
+ }
+ // Constrain grade *before* routing water. This only affects new worlds.
+ if(version){
+  for(let k=0;k<grid.length;k++){
+   let changed=false
+   for(const c of land){
+    const cap=Math.min(...c.links.map(j=>raster[j].h+(c.mountain?1.65:c.coast===1?.45:.95)))
+    if(c.h>cap+1e-6){c.h=Math.floor(cap*10+.00001)/10;changed=true}
+   }
+   if(!changed)break
+  }
  }
  carveDrainage(land,raster,n)
  for(const c of raster)planet.tiles[c.i]=[c.type,-1,c.h]

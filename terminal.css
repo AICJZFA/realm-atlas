@@ -123,3 +123,10 @@ label:has(#terrainSeed) button{flex:none}
 #detail.civic #bottom{padding-top:.48rem}
 @media(max-width:700px){#domain:not([hidden]),#civTabs:not([hidden]){margin-top:.38rem}#list.civ-list{grid-template-rows:repeat(2,4.85rem)}#list.civ-list button{height:4.85rem}}
 @media(max-height:730px){#detail.civic .actions{margin:.37rem 0}#detail.civic label{margin:.22rem 0}#detail.civic button{padding:.38em .6em}}
+
+.seedTools{display:flex;align-items:center;gap:.45rem;padding:.55rem;border:var(--rule);background:#fff4ce38}
+.seedTools output{flex:1;font:600 1rem monospace;letter-spacing:.06em;user-select:all;overflow-wrap:anywhere}
+.seedTools button{font-size:.9rem;padding:.36rem .62rem}
+#terrainSeed{font-family:monospace}
+#terrainSeed:invalid{outline:1px solid #a24832}
+dialog:has(.seedTools){width:min(35rem,94vw);max-height:94dvh;overflow:auto}

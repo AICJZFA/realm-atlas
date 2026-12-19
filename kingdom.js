@@ -104,14 +104,17 @@ function borough(ctx){
  return {plots,locals,z,axes,walls}
 }
 
-// Approximate lapse rate, latitude and exposure. Heights in the save are
-// hundreds of metres. Local relief adds ridges above the regional base.
-function localClimate(src,b,z){
- const metres=src.unit*100/(Math.min(.032,.67/Math.sqrt(cells.length))*groundScale)
- const altitude=Math.max(0,(src.baseZ+z)*metres)
- const latitude=Math.abs(Math.asin(src.c.axis.y)/deg)
- const temperature=29-43*Math.pow(latitude/90,1.53)-.0065*altitude+2*(b.wet||0)
- return {altitude,temperature,frost:(26-temperature)/30}
+// Approximate local climate, in metres and degrees Celsius. Slope is rise/run.
+function localClimate(src,b,z,slope=0,aspect=0){
+ const altitude=Math.max(0,(src.baseZ+z)*parcelRadiusM)
+ const latitude=b.latitude??Math.abs(Math.asin(src.c.axis.y)/deg)
+ const moisture=clamp((b.wet||0)+.16*(b.growth||0)-.17*Math.min(slope,2)-.09*aspect,-1,1)
+ const temperature=29-43*Math.pow(latitude/90,1.53)-.0065*altitude+1.6*moisture+1.8*aspect
+ const frost=(26-temperature)/30
+ const pine=clamp((16-temperature)/10+.12*(b.exposure||0),0,1)
+ const forest=clamp((temperature+3)/6,0,1)*clamp((1.25-slope)*1.4,0,1)
+ const vigor=clamp(.84+.24*moisture+.14*(b.growth||0)-.18*slope,.36,1.25)
+ const belt=temperature<-5?'冰雪带':temperature<=-3?'高寒带':temperature<3?'林线过渡带':
+  moisture<-.5?'干旱带':pine>.8?'针叶林带':pine>.2?'混交林带':temperature>22?'暖林带':'阔叶林带'
+ return {altitude,temperature,frost,moisture,pine,forest,vigor,belt,slope}
 }
-
-

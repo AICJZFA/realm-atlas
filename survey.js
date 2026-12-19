@@ -301,7 +301,7 @@ const survey=(()=>{
   // A near plane sized for shoulder view loses depth precision when the
   // camera rises to the near-orthographic overhead view.
   camera.near=Math.max(.004,dist*.035)
-  camera.far=dist+32
+  camera.far=dist+Math.max(32,walkScale*(maxLevel*100/parcelRadiusM+3))
   camera.updateProjectionMatrix()
   const a=Math.sin(az),d=-Math.cos(az)
   // Raise the boom before it enters a slope or a roof immediately behind
@@ -373,9 +373,9 @@ const survey=(()=>{
   if(!dir){
    $('#surveyMode').textContent=local.life.inside?'室内':zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':'人物视角'
    const source=local.map.current.source
-   const currentHeight=local.map.at(p.x,p.y).z/walkScale-source.baseZ
-   const climate=localClimate(source,local.terrain.b,currentHeight)
-   $('#surveyLocation').textContent=Math.round(climate.altitude)+' 米 · '+Math.round(climate.temperature)+' °C　/　'+fmt(geo(source.c.axis))
+   const hit=local.map.at(p.x,p.y),currentHeight=hit.z/walkScale-source.baseZ
+   const climate=local.map.current.terrain.climateAt(hit.local.x,hit.local.y,currentHeight)
+   $('#surveyLocation').textContent=Math.round(climate.altitude)+' 米 · '+Math.round(climate.temperature)+' °C · '+climate.belt+'　/　'+fmt(geo(source.c.axis))
    $('#surveyView').textContent=goal>.52?'回到人物':'俯视全图'
   }
   if(dir||local.life.busy||local.map.pending||go||moving||keys.size||zoom!==goal)tid=requestAnimationFrame(animate)

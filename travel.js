@@ -4,10 +4,12 @@
 // the location of the longitude seam changes the walkable neighbor graph.
 const metresPerUnit=1.75/.083
 const parcelArea=parcelM2/metresPerUnit**2
-const walkScale=Math.sqrt(parcelArea/(1.5*Math.sqrt(3))),groundScale=.25,buildingScale=.29
+const walkScale=Math.sqrt(parcelArea/(1.5*Math.sqrt(3))),groundScale=.42,buildingScale=.29
+// A saved elevation step is 100 metres at every grid frequency.
+const parcelRadiusM=walkScale*metresPerUnit
 function travelWorld(civil){
  const unit=Math.sqrt(4*pi/(cells.length*1.5*Math.sqrt(3)))
- const step=Math.min(.032,.67/Math.sqrt(cells.length))
+ const step=unit*100/(groundScale*parcelRadiusM)
  const radius=i=>1+step*world.tiles[i][2]
  const raised=(v,z)=>v.clone().multiplyScalar(z)
  const heights=buildRelief(cells,radius,unit),land=buildLandscapes(cells,radius,unit)
@@ -80,7 +82,7 @@ function travelWorld(civil){
    const bank=ma?b:a
    const rise=civil&&(built(a)||built(b))
    let center=ma&&mb?(top(a)+top(b))*.5+(rand(a+b+702)*.23-.17)*groundScale:
-    ma||mb?altitude(bank):(altitude(a)+altitude(b))*.5
+    ma||mb?altitude(bank)*.64+altitude(ma?a:b)*.36:(altitude(a)+altitude(b))*.5
    if(wet){
     center=ta===SEA||tb===SEA?0:ta===LAKE?water(a):tb===LAKE?water(b):(water(a)+water(b))*.5
    }else if(ta===PIT&&tb===PIT)center-=.29
@@ -91,7 +93,7 @@ function travelWorld(civil){
    const fill=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
    sections.set(key,u=>{
     const t=u<peak?u/peak:(1-u)/(1-peak),v=u<peak?start:end
-    let f=wet?fill(t/.55):ma&&mb?t:fill(t)
+    let f=wet?fill(t/.55):ma&&mb?.55*t+.45*fill(t):fill(t)
     if(ta===PIT&&tb===PIT)f=fill(t/.54)
     let z=v+(center-v)*f
     if(port&&!(plan.spans.has(a)&&plan.spans.has(b))){
@@ -106,10 +108,34 @@ function travelWorld(civil){
   const sample=sections.get(key)
   return i===a?sample:u=>sample(1-u)
  }
+ // At a shared corner all three cells average the same set of samples.
+ // Between corners interpolate the same values in opposite directions.
+ const climateCache=new Map()
+ function habitat(i){
+  if(!climateCache.has(i)){
+   const b=biomeFor(i),t=b.type
+   const cover=t===FOREST?.55+.42*b.density:t===MARSH?.45:t===RIVER||t===LAKE?.28:t===PLAIN?.07:t===MOUNTAIN?.18:0
+   climateCache.set(i,[b.latitude,b.wet,b.growth,b.exposure,cover])
+  }
+  return climateCache.get(i)
+ }
+ function environment(i,edges){
+  const a=habitat(i),N=edges.length
+  const corners=edges.map((n,j)=>{
+   const b=habitat(n),c=habitat(edges[(j+N-1)%N])
+   return a.map((v,k)=>(v+b[k]+c[k])/3)
+  })
+  return (j,u,d)=>{
+   const v=corners[j],w=corners[(j+1)%N]
+   const f=d*d*(3-2*d)
+   const mix=k=>a[k]+(v[k]+(w[k]-v[k])*u-a[k])*f
+   return {latitude:mix(0),wet:mix(1),growth:mix(2),exposure:mix(3),cover:mix(4)}
+  }
+ }
  function tile(i){
   const c=cells[i],edges=c.near.map(n=>n.i)
   return {i,c,edges,heights,land,site:sites.get(i),unit,layout:cells,h:radius(i),s:c.size,
-   radius,raised,plan,baseZ:altitude(i),streetZ:street(i),seams:edges.map(n=>edge(i,n))}
+   radius,raised,plan,environment:environment(i,edges),baseZ:altitude(i),streetZ:street(i),seams:edges.map(n=>edge(i,n))}
  }
  return {tile,unit,plan,civil}
 }

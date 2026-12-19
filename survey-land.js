@@ -92,7 +92,7 @@ function surveyLand(src,civil){
    z=z*(stream?groundScale:.62)+.0025*Math.sin(y*67+noise(x,y,8)*2)+.001*rough
   }else if(fire(color))z=z*.54+.007*rough
   else if(hasRelief){
-   const scale=t===MOUNTAIN?(stream?groundScale:.48):t===SAND?.8:isHot(t)?.54:.62
+   const scale=stream&&(t===MOUNTAIN||isWater(t))?groundScale:t===MOUNTAIN?.48:t===SAND?.8:isHot(t)?.54:.62
    const relief=t===MOUNTAIN?.119:t===SAND?.013:isHot(t)?.065:t===PIT?.06:.023
    z=scale*z+relief*rough*fade*(stream?.26:1)
   }else{
@@ -101,6 +101,23 @@ function surveyLand(src,civil){
   }
   if(built&&!block)z*=smooth((d-.68)*5)
   return {z:clamp(z,-1.45,1.8),color}
+ }
+ function habitatAt(x,y){
+  const d=clamp(extent(x,y),0,1)
+  const j=Math.floor((Math.atan2(-x,y)/(pi*2)+1)%1*sides)%sides
+  const a=ring[j],m=ring[(j+1)%sides]
+  const u=d?clamp(((x/d-a.x)*(m.x-a.x)+(y/d-a.y)*(m.y-a.y))/a.distanceToSquared(m),0,1):0
+  return src.environment(j,u,d)
+ }
+ function climateAt(x,y,z){
+  const env=habitatAt(x,y),r=.016
+  const h=(x,y)=>floor.sample(x,y)?.z??z
+  const dx=(h(x+r,y)-h(x-r,y))/(2*r),dy=(h(x,y+r)-h(x,y-r))/(2*r)
+  const slope=Math.hypot(dx,dy)
+  // Use the local north vector (polygon sector zero is not necessarily north).
+  const north=dy*raw[0].dot(c.north)/c.size+
+    dx*(raw[0].dot(c.north)*Math.cos(step)-raw[1].dot(c.north))/(c.size*Math.sin(step))
+  return {...localClimate(src,env,z,slope,Math.sign(c.axis.y)*north/(1+slope)),cover:env.cover}
  }
  const batches=[],palette=new Map()
  function batch(){
@@ -205,8 +222,14 @@ function surveyLand(src,civil){
    const road=roads.sample(x,y)
    // Shared edge samples are evaluated at identical fractions on both
    // sides, with a graded band into each interior. No retaining skirts.
-   const mix=smooth((d-(town?.78:block?.8:.51))/(town?.22:block?.2:.49))
-   z+=mix*(src.seams[j](u)-src.baseZ-z)
+   const start=town?.78:block?.8:isWater(t)?.48:isHot(t)||t===PIT?.5:t===MOUNTAIN?.26:.08
+   const mix=smooth((d-start)/(1-start))
+   const edgeZ=src.seams[j](u)-src.baseZ
+   z+=mix*(edgeZ-z)
+   if(!built&&!road&&!isWater(t)&&!isWater(coast[j])&&!isHot(t)&&!isHot(coast[j])&&t!==PIT&&coast[j]!==PIT){
+    const grade=clamp((radius(edges[j])-h)*groundScale/unit/2,-.68,.68)
+    z-=grade*(1-d)*smooth((d-.46)/.54)*Math.sin(pi*u)
+   }
    if(!built&&!road&&!isWater(t)&&!isHot(t)&&d>.69&&coast[j]===SEA){
     const depth=(1-d)-(.075+.053*noise(x,y,5)+.03*noise(x,y,10))*Math.sin(u*pi)
     if(depth<.001){color=shallows;z+=(-src.baseZ-z)*smooth((1-d)*24)}
@@ -214,10 +237,20 @@ function surveyLand(src,civil){
    }
    if(road&&d<1-1e-7)z=Math.min(z,road.z-(town?.002:span?.018:.008))
   }
-  if(stream&&!built&&t===MOUNTAIN&&!wet(color)){
-   const {frost}=localClimate(src,b,z)
+  if(stream&&!built&&!roads.sample(x,y)&&t===MOUNTAIN&&!wet(color)&&!b.manual){
+   const {frost}=localClimate(src,src.environment(j,u,d),z)
    const cold=frost+.055*noise(x,y,8)
    color=cold>1?'#ebf4fa':cold>.86?'#918b80':cold>.69?'#93975d':z<.2?'#719656':'#897f73'
+  }
+  if(stream&&!built&&!b.manual&&!wet(color)&&color!=='#edd391'&&(t===PLAIN||t===FOREST)){
+   const env=src.environment(j,u,d),zone=localClimate(src,env,z)
+   const variation=noise(x,y,4)*.11+noise(x,y,11)*.04
+   if(zone.temperature+variation*10<-5)color='#e1ebec'
+   else if(zone.temperature+variation*10<2)color='#a0aa85'
+   else if(zone.moisture+variation<-.41)color='#c3af67'
+   else if(env.cover+variation>.44)color=zone.pine>.65?'#52785a':'#6c9753'
+   else if(env.cover+variation>.17)color='#87a951'
+   else color=zone.moisture>.24?'#8db359':'#a9bb65'
   }
   limits(z)
   return {p:V(x,y,z),color}
@@ -259,7 +292,7 @@ function surveyLand(src,civil){
   return {...g,wet:wet(g.color),hot:fire(g.color)}
  }
  const obstacles=[]
- const context={town,stream,src,props,footing,floor,roofs,obstacles,extent,b,noise,random,wet,fire,block,built,span,roads,along,limits,ports,joints,site}
+ const context={town,stream,src,climateAt,habitatAt,props,footing,floor,roofs,obstacles,extent,b,noise,random,wet,fire,block,built,span,roads,along,limits,ports,joints,site}
  if(!town)surveyObjects(context)
  return {...context,batches,low,high,bottom,ring}
 }
@@ -290,7 +323,7 @@ function surveyObjects(ctx){
  function tree(x,y,kind,vigor){
   const z=footing(x,y).z
   const size=(ctx.stream?.052:.156)*vigor*(.61+r()*.87),width=size*(.65+.35*r())
-  const tree={x,y,z,r:width*.108+(ctx.stream?.002:.009),crown:width*.42,height:size*1.2,start:props.pos.length}
+  const tree={x,y,z,kind,r:width*.108+(ctx.stream?.002:.009),crown:width*.42,height:size*1.2,start:props.pos.length}
   obstacles.push(tree)
   const local=([a,d,e])=>V(x+a,y+d,z+e)
   details({...b,type:FOREST},(a,d,e,col,m)=>props.emit(local(a),local(d),local(e),col,m),
@@ -396,11 +429,23 @@ function surveyObjects(ctx){
  const taken=[]
  for(let k=0;k<(ctx.stream?1100:540);k++){
   const x=r()*1.72-.86,y=r()*2-1
-  if(extent(x,y)>.921||clear(x,y)||path(x,y)<.085||built)continue
+  if(extent(x,y)>(ctx.stream?.982:.921)||clear(x,y)||(!ctx.stream&&path(x,y)<.085)||built)continue
   const g=footing(x,y),v=noise(x,y,5)
   if(g.road)continue
   let kind='',size=.94
-  if(t===FOREST){
+  if(ctx.stream&&(grassland||river||t===MOUNTAIN)){
+   if(g.wet||g.hot||g.color==='#edd391'||b.key==='redrock'||b.key==='tundra')continue
+   const env=ctx.climateAt(x,y,g.z)
+   const locked=t===FOREST&&b.manual
+   const cluster=noise(x,y,3.6)*.36+v*.23
+   const chance=locked?.81:env.cover*env.forest*clamp(.86+.42*env.moisture+cluster,.07,1.35)
+   if(r()>chance)continue
+   if(locked&&b.key!=='mixed')kind=b.key
+   else if(b.key==='mangrove'||b.key==='savanna')kind=b.key
+   else if(r()<(locked?b.blend:env.pine))kind=env.temperature<4?'cedar':'pine'
+   else kind=env.temperature>22&&env.moisture>.15?'rainforest':v>.34?'birch':'oak'
+   size=env.vigor*(1+cluster*.44)*(locked?1:.45+.67*env.forest)
+  }else if(t===FOREST){
    const tree=stand.reduce((a,p)=>Math.hypot(x-p.x,y-p.y)<Math.hypot(x-a.x,y-a.y)?p:a)
    const distance=Math.hypot(x-tree.x,y-tree.y)
    if(distance>.24+.5*b.density+v*.21&&r()>.13)continue
@@ -413,13 +458,6 @@ function surveyObjects(ctx){
   if(!kind)continue
   const gap=size*(ctx.stream?.054:.114-.036*b.density)
   if(taken.some(p=>Math.hypot(x-p.x,y-p.y)<gap))continue
-  if(ctx.stream){
-   const climate=localClimate(ctx.src,b,g.z)
-   if(climate.frost+v*.11>.92)continue
-   if(climate.frost+v*.12>.53)kind=climate.frost>.76?'cedar':'pine'
-   else if(climate.frost<.22&&kind==='pine')kind='oak'
-   size*=clamp((.98-climate.frost)*4,.27,1)
-  }
   tree(x,y,kind,size);taken.push({x,y})
  }
  const count=built?320:grassland||river?2160:810
@@ -429,7 +467,14 @@ function surveyObjects(ctx){
   const p=footing(x,y),v=noise(x,y,8),q=r()
   if(p.road)continue
   const z=p.z
-  if(ctx.stream&&t===MOUNTAIN&&localClimate(ctx.src,b,z).frost>.86)continue
+  if(ctx.stream&&!p.wet&&(grassland||t===MOUNTAIN)&&!b.manual){
+   const env=localClimate(ctx.src,ctx.habitatAt(x,y),z)
+   if(env.frost>.94){
+    if(q<.11)solid(x,y,z-.008,.01+.018*r(),.009+.014*r(),env.frost>1?'#dae5e9':'#8a8880')
+    continue
+   }
+   if(env.moisture<-.42&&q>.27)continue
+  }
   if(p.wet){
    if(t===MARSH&&v>.18&&q<.72){
     if(b.key==='lily')solid(x,y,z-.003,.011+.014*r(),.008,'#769340',7,.95)

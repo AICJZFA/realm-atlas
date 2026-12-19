@@ -2,7 +2,7 @@
 const journeys=new WeakMap()
 function realmLife(scene,map,model){
  const labels=$('#realmLabels'),prompt=$('#interact'),panel=$('#encounter')
- const suffix=[world.name,world.frequency,world.terrainSeed].join('/')
+ const suffix=[world.name,world.frequency,world.terrainSeed].join('/')+(world.generator===1?'/RA1':'')
  const saveKey='atlas-journey-2/'+suffix
  if(!journeys.has(world)){
   let saved={}
