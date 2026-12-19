@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>疆域 // 轨道战术终端</title><link rel="icon" href="data:,"><link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="survey.css?v=realm4">
+<body>
+<header>■　ATLAS　<span>// 战术终端</span><b></b><span id="title"></span>　//　系统正常</header>
+<nav><button id="project">星球 ▾</button><div id="views" role="group" aria-label="地图视图">
+<button data-view="globe">球体</button><button data-view="projection" title="投影当前朝向的半球">平面投影</button><button data-view="world" title="在独立的全图界面查看所有地块">完全展开</button>
+</div><button data-tab>地图</button><button data-tab>地形</button><button id="rotate" aria-pressed="true" title="鼠标离开星球时缓慢自转">自转 · 开</button><button id="layers">图层</button><button id="undo">撤销</button><button id="redo">重做</button><button id="load">导入</button><button id="export">导出</button><time></time></nav>
+<main>
+<aside><h1></h1><small id="subtitle"></small><div id="domain" hidden><button data-sub="1">自然地形</button><button data-sub="4">文明地块</button></div>
+<div id="civTabs" hidden><button data-sub="4">聚落</button><button data-sub="2">国家</button><button data-sub="3">阵营</button></div>
+<section id="list"></section><section id="hint"></section></aside>
+<article><div id="orbit"><div id="viewport"><canvas id="globe"></canvas><canvas id="overlay" aria-label="查看地图与编辑地块"></canvas></div>
+<div id="mapInfo" hidden></div>
+<div id="planeBar" hidden>
+<button id="out" title="缩小">−</button><button id="fit">复位</button><button id="in" title="放大">＋</button>
+<button id="overhead">俯视</button><button id="oblique">斜视</button>
+<button id="panels">显示面板</button>
+</div></div><section id="detail"></section></article>
+</main>
+<footer><strong>SYS</strong> <span id="status"></span><span id="saved"></span><div>疆 域　//　轨 道 观 测 系 统</div></footer>
+<input type="file" accept=".json" hidden><dialog><form></form></dialog>
+<dialog id="survey" aria-label="地表漫游">
+ <div id="surveyStage"></div>
+ <svg id="surveyLocator" aria-hidden="true">
+  <polygon id="surveyOutline"/>
+  <g id="surveyWalker"><circle r="14"/><path d="M0 -11 8 8 0 4 -8 8Z"/></g>
+ </svg>
+ <div id="realmLabels"></div><div id="flightMist"></div>
+ <div class="survey-top">
+  <button id="surveyBack" class="primary" autofocus>‹　返回地图</button>
+  <div class="survey-id"><small id="surveyMeta"></small><div id="surveyName"></div></div>
+  <div class="survey-loc"><span id="surveyMode"></span><small id="surveyLocation"></small></div>
+ </div>
+ <div class="survey-tools">
+  <button id="surveyLayer">查看自然地形</button>
+  <button id="surveyTerrain">编辑地形</button><button id="surveyCivic">编辑文明</button><button id="surveyNote">地块资料</button>
+ </div>
+ <div id="encounter" hidden></div><button id="interact" class="primary" hidden></button><div class="survey-bottom">
+  <div><button id="surveyOut" aria-label="拉远">−</button><button id="surveyView" class="primary">俯视全图</button><button id="surveyIn" aria-label="拉近">＋</button><button id="surveyReset">复位</button></div>
+  <small>WASD 或点地移动　/　Shift 奔跑　/　E 互动　/　B 行囊　/　拖动环视　/　滚轮缩放至大地图　/　Esc 返回</small>
+ </div>
+</dialog>
+<script src="three.min.js"></script><script src="grid.js?v=realm4"></script><script src="terrain.js"></script><script src="biomes.js?v=walk2"></script><script src="geography.js"></script><script src="world.js"></script><script src="civilization.js"></script><script src="projection.js"></script><script src="relief.js?v=realm4"></script><script src="landscapes.js?v=realm4"></script><script src="settlements.js"></script><script src="urban.js?v=realm4"></script><script src="modules.js?v=walk2"></script><script src="civic-editor.js?v=walk2"></script><script src="spin.js?v=walk2"></script><script src="entities.js?v=p0"></script><script src="realm-views.js?v=p0"></script><script src="kingdom.js?v=p0"></script><script src="realm-life.js?v=p0"></script><script src="travel.js?v=realm4"></script><script src="survey-land.js?v=realm4"></script><script src="survey-model.js?v=realm4"></script><script src="survey.js?v=p0"></script><script src="terminal.js?v=realm4"></script></body></html>
+

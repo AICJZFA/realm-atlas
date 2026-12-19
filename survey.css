@@ -1,0 +1,55 @@
+body:has(#survey[open]){overflow:hidden}
+#survey[open]{--sky:0;position:fixed;inset:0;margin:0;padding:0;width:100vw;max-width:none;height:100dvh;max-height:none;overflow:hidden;border:none;box-shadow:none;background:radial-gradient(ellipse at center,#eae4cd,#c7c2ad);isolation:isolate}
+#survey::backdrop{background:transparent}
+#survey button[hidden]{display:none}
+#surveyStage,#flightMist,#surveyStage:before{position:absolute;inset:0}
+#surveyStage{touch-action:none;cursor:grab}
+#surveyStage:active{cursor:grabbing}
+#surveyStage:before{content:"";background:linear-gradient(#79b5d6 0%,#b6d6dc 17%,#f5ecd6 43%,#ddd9be 68%,#c6bfa0);opacity:var(--sky)}
+#surveyStage #globe{position:relative;width:100%;height:100%;pointer-events:none}
+#surveyLocator{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;filter:drop-shadow(0 1px 2px #29281b88)}
+#surveyOutline{fill:none;stroke:#fff0b8;stroke-width:1.7;stroke-dasharray:9 5;stroke-linejoin:round}
+#surveyWalker circle{fill:#30332ded;stroke:#fff4cf;stroke-width:1.8}
+#surveyWalker path{fill:#ffdf89}
+#survey.flying #surveyLocator{display:none}
+#flightMist{pointer-events:none;background:radial-gradient(ellipse at 52% 48%,#f4eedf,#fffdf1 37%,#f1eddc 71%,#d8d4c4);opacity:0}
+.survey-top,.survey-tools,.survey-bottom{position:absolute;display:flex;gap:.65rem;align-items:center;transition:opacity .28s ease}
+.survey-top{top:3.8vh;left:3.4vw;right:3.4vw;gap:1rem;pointer-events:none}
+.survey-top button,.survey-tools button,.survey-bottom button{pointer-events:auto;min-height:2.7rem}
+.survey-top button:focus:not(:focus-visible){outline:none}
+.survey-id,.survey-loc,.survey-bottom small{padding:.67rem 1rem;line-height:1.45;background:#f1ebd3d9;box-shadow:var(--shadow);border-left:2px solid var(--dark)}
+.survey-id small,.survey-loc small{display:block;opacity:.87}
+#surveyName{font-size:1.44rem;max-width:37vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.survey-loc{margin-left:auto;text-align:right;border-width:0 2px 0 0;border-right:2px solid var(--dark)}
+#surveyMode{font-size:1.05rem;letter-spacing:.19em}
+.survey-tools{right:3.4vw;top:calc(3.8vh + 5.1rem);align-items:stretch;flex-direction:column;font-size:.93rem}
+.survey-tools button:not(:hover),.survey-bottom button:not(.primary):not(:hover){background:#eee8cfe8}
+.survey-bottom{bottom:3.5vh;left:50%;transform:translateX(-50%);flex-direction:column;white-space:nowrap}
+.survey-bottom>div{display:flex;gap:.4rem}
+.survey-bottom small{opacity:1;color:var(--paper);background:#383a31d9;padding:.55rem 1.3rem;border:0}
+#survey.flying .survey-bottom,#survey.flying .survey-tools,#survey.flying .survey-loc,#survey.flying .survey-id{opacity:0;pointer-events:none;visibility:hidden}
+#survey.flying #surveyBack{opacity:.75}
+@media(max-width:700px){
+ .survey-loc{display:none}.survey-tools{top:calc(3.8vh + 5.7rem);font-size:.81rem;gap:.42rem}
+ .survey-id{padding:.5rem .65rem}.survey-top button{white-space:nowrap}
+ .survey-bottom small{font-size:.73rem;letter-spacing:0;padding:.45rem .64rem}
+ .survey-bottom{bottom:2vh}
+}
+
+
+#realmLabels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#realmLabels button{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);padding:4px 8px;background:#29281fe6;color:#fff1be;font-size:12px;letter-spacing:.06em;white-space:nowrap;border:1px solid #e9cf9277}
+#realmLabels button.citizen{color:#cdfff5;background:#183734dc}
+#realmLabels button:hover{background:#fff2c6;color:#31291c}
+#interact,#encounter{position:absolute;left:50%;transform:translateX(-50%);bottom:20%;z-index:5}
+#interact{padding:.6rem 1.5rem;border:1px solid #f4d69e;background:#34291fee;color:#fce6bc}
+#encounter{width:min(460px,88vw);padding:1.35rem;background:#28251ef5;color:#f8e6c6;box-shadow:0 5px 25px #15110966;border:1px solid #ddba79;bottom:9%}
+#encounter strong{display:block;font-size:1.2rem;letter-spacing:.15em}
+#encounter small{display:block;color:#edc581;margin:.5rem 0}
+#encounter p{line-height:1.7;letter-spacing:.05em}
+#encounter button{margin:.24rem .38rem .24rem 0;padding:.42rem .74rem;background:#efe1c2;color:#443021}
+#encounter button:hover{background:#d5ab64}
+#survey.indoors .survey-tools,#survey.indoors .survey-bottom,#survey:has(#encounter:not([hidden])) .survey-bottom,#survey:has(#encounter:not([hidden])) .survey-tools,#survey.flying #realmLabels,#survey.flying #interact{display:none}
+#survey.indoors #surveyStage{background:#2a201b}
+#survey.indoors #surveyStage:before{opacity:0}
+

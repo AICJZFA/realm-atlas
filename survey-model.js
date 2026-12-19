@@ -1,0 +1,193 @@
+'use strict'
+
+function surveyScene(src,civil){
+ const scene=new T.Scene(),hardware=!!src.renderer
+ const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true})
+ function mesh(parent,data,shadow=true){
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(data.pos,3))
+  geometry.setAttribute('color',new T.Float32BufferAttribute(data.colors,3))
+  geometry.computeVertexNormals()
+  if(!hardware){
+   const n=geometry.attributes.normal.array,p=data.rawColors
+   for(let k=0;k<n.length;k+=3){
+    const m=.71+.33*Math.abs(-.53*n[k]+.46*n[k+1]+.73*n[k+2])
+    p[k]*=m;p[k+1]*=m;p[k+2]*=m
+   }
+   geometry.setAttribute('pigment',new T.Float32BufferAttribute(p,3))
+  }
+  const obj=new T.Mesh(geometry,material)
+  obj.castShadow=shadow;obj.receiveShadow=true
+  parent.add(obj)
+  return obj
+ }
+ // Keep the canonical tile positions so changing the tangent chart never
+ // re-seeds a forest or moves a house. Materials are shared across patches.
+ function project(patch){
+  const {terrain,frame,source}=patch,point=V()
+  patch.meshes??=[]
+  terrain.batches.forEach((data,k)=>{
+   if(!data.pos.length)return
+   const obj=patch.meshes[k],attr=obj?.geometry.attributes.position
+   const pos=attr?.array||new Float32Array(data.pos.length)
+   for(let j=0;j<pos.length;j+=3){
+    frame.toWorld(data.pos[j],data.pos[j+1],data.pos[j+2]+source.baseZ,point).toArray(pos,j)
+   }
+   if(!obj){
+    patch.meshes[k]=mesh(scene,{...data,pos},k===1)
+    data.pos=new Float32Array(data.pos)
+    data.colors.length=data.rawColors.length=0
+   }else{
+    attr.needsUpdate=true
+    obj.geometry.computeVertexNormals()
+    obj.geometry.computeBoundingSphere()
+   }
+   if(k&&terrain.obstacles.length)patch.canopy=pos.slice()
+  })
+  for(const tree of terrain.obstacles){
+   tree.hidden=false
+   tree.tip=frame.toWorld(tree.x,tree.y,tree.z+tree.height+source.baseZ)
+  }
+ }
+ function drop(patch){
+  for(const obj of patch.meshes){scene.remove(obj);obj.geometry.dispose()}
+ }
+ const map=travelStream(src.i,civil,{project,drop})
+ // The camera can be over one tile while the character is on another.
+ function clearView(camera,close){
+  const eye=camera.position,at=actor.position
+  const dx=eye.x-at.x,dy=eye.y-at.y,dist=dx*dx+dy*dy
+  for(const patch of map.patches.values()){
+   if(!patch.canopy)continue
+   const attr=patch.meshes[1].geometry.attributes.position
+   for(const tree of patch.terrain.obstacles){
+    const q=tree.tip,t=clamp(((q.x-at.x)*dx+(q.y-at.y)*dy)/(dist||1),0,1)
+    const hide=close&&q.z>at.z+(eye.z-at.z)*t-.026&&
+     Math.hypot(at.x+t*dx-q.x,at.y+t*dy-q.y)<tree.crown*walkScale+.041
+    if(!!hide===!!tree.hidden)continue
+    tree.hidden=hide
+    if(hide)attr.array.fill(0,tree.start,tree.end)
+    else attr.array.set(patch.canopy.subarray(tree.start,tree.end),tree.start)
+    attr.needsUpdate=true
+   }
+  }
+ }
+ const sky=new T.HemisphereLight(0xfff5dc,0xa3b6c8,1.94)
+ sky.position.set(0,0,1)
+ const sun=new T.DirectionalLight(0xffedcc,2.35)
+ const sunlight=V(-2.3,-1.45,3.5)
+ sun.castShadow=true
+ sun.shadow.mapSize.set(1536,1536)
+ Object.assign(sun.shadow.camera,{left:-1.4,right:1.4,bottom:-1.4,top:1.4,near:.14,far:8})
+ sun.shadow.camera.updateProjectionMatrix()
+ sun.shadow.bias=-.00032;sun.shadow.normalBias=.0035;sun.shadow.radius=2
+ scene.add(sky,sun,sun.target)
+ const fog=new T.FogExp2(0xf7eed7,.72)
+ // Small original expedition figure. Limbs pivot at the shoulders and hips.
+ function group(parent,x=0,y=0,z=0){
+  const part=new T.Group();parent.add(part);part.position.set(x,y,z);return part
+ }
+ function model(parent,build){
+  const pos=[],colors=[],rawColors=[]
+  function triangle(a,b,c,hex,m=1){
+   const rgb=new T.Color(hex)
+   for(const p of [a,b,c]){
+    pos.push(...p);colors.push(rgb.r*m,rgb.g*m,rgb.b*m)
+    rawColors.push(Math.sqrt(rgb.r*m),Math.sqrt(rgb.g*m),Math.sqrt(rgb.b*m))
+   }
+  }
+  function shell(x,y,w,d,z,h,col,n=8,taper=.87,tilt=0){
+   const point=(j,k,z,dy=0)=>[x+w*k*Math.cos(j*2*pi/n+tilt),y+d*k*Math.sin(j*2*pi/n+tilt)+dy,z]
+   for(let j=0;j<n;j++){
+    const A=point(j,1,z),B=point(j+1,1,z),C=point(j+1,taper,z+h),D=point(j,taper,z+h)
+    triangle(A,B,D,col);triangle(B,C,D,col);triangle(D,C,[x,y,z+h],col)
+    triangle(B,A,[x,y,z],col,.76)
+   }
+  }
+  const box=(x,y,w,d,z,h,col)=>shell(x,y,w*.707,d*.707,z,h,col,4,1,pi/4)
+  build(shell,box,triangle)
+  return mesh(parent,{pos,colors,rawColors})
+ }
+ const life=realmLife(scene,map,model)
+ const actor=group(scene),body=group(actor),limbs=[]
+ actor.scale.setScalar(.083)
+ const coat='#267077',dark='#243441',brown='#783f2b',brass='#f4b74e',scarf='#c93d29'
+ model(body,(s,box)=>{
+  s(0,0,.195,.125,.312,.235,coat,8,.78)
+  s(0,0,.16,.133,.511,.155,coat,8,1.15)
+  s(0,0,.181,.136,.421,.05,brown)
+  s(0,0,.172,.161,.651,.075,scarf,9)
+  s(0,.027,.133,.12,.732,.145,'#e7a672')
+  for(const x of [-.058,.058])box(x,.143,.019,.012,.797,.031,dark)
+  s(0,-.032,.168,.144,.706,.147,dark,10,1.04)
+  s(0,0,.184,.163,.847,.118,'#295263',10,.69)
+  s(0,0,.129,.112,.964,.037,'#387781',10,.31)
+  s(0,.063,.182,.159,.868,.023,'#203a49',10)
+  // Leather pack, pocket, brass clasp and bedroll.
+  box(0,-.148,.262,.136,.382,.262,'#83472c')
+  box(0,-.174,.273,.125,.555,.086,'#be733f')
+  box(0,-.231,.168,.038,.409,.104,'#af6036')
+  box(0,-.254,.055,.018,.483,.039,brass)
+  for(const x of [-.086,.086])box(x,-.238,.025,.019,.53,.118,'#633622')
+  box(0,-.172,.354,.096,.642,.076,'#d4b277')
+  for(const x of [-.106,.106])box(x,-.172,.041,.108,.639,.086,brown)
+ })
+ const tail=group(body,-.117,-.11,.69)
+ model(tail,(_,box,tri)=>{
+  tri([0,0,0],[-.103,0,0],[-.09,-.227,-.26],scarf)
+  tri([0,0,0],[-.09,-.227,-.26],[.019,-.203,-.226],'#e04b2c')
+ })
+ for(const sign of [-1,1]){
+  const arm=group(body,.183*sign,0,.631),leg=group(actor,.083*sign,0,.366)
+  limbs.push({arm,leg,sign})
+  model(arm,(s,box)=>{
+   s(0,0,.061,.069,-.222,.225,coat,7,1.16)
+   s(0,0,.062,.071,-.227,.063,brass)
+   s(0,.014,.054,.058,-.299,.088,brown)
+  })
+  model(leg,(s,box)=>{
+   s(0,0,.071,.08,-.235,.237,dark,7,1.075)
+   s(0,0,.071,.082,-.346,.159,brown)
+   box(0,.022,.137,.197,-.362,.082,'#48352d')
+  })
+ }
+ const raft=group(actor)
+ raft.name='raft'
+ model(raft,(s,box)=>{
+  s(0,0,.494,.754,-.078,.104,'#753d29',8,1.06)
+  s(0,0,.488,.732,.023,.013,'#cc8747')
+  for(const side of [-1,1])box(.415*side,0,.072,.82,.022,.084,'#754329')
+ })
+ const shadow=group(actor)
+ model(shadow,s=>s(0,0,.24,.16,.008,.003,'#493d2a',10,1))
+ function pose(p,yaw,step,moving,close){
+  const h=map.at(p.x,p.y)
+  raft.visible=!!(h.wet||h.hot)
+  shadow.visible=!raft.visible&&!hardware
+  actor.position.set(p.x,p.y,h.z+(raft.visible?.004:.0016))
+  actor.rotation.z=yaw
+  body.position.z=moving?Math.abs(Math.sin(step))*.031:0
+  tail.rotation.y=.18+Math.sin(step)*.16
+  for(const {arm,leg,sign} of limbs){
+   leg.rotation.x=moving?sign*Math.sin(step)*.5:0
+   arm.rotation.x=-leg.rotation.x*.74
+  }
+  sun.target.position.copy(actor.position)
+  sun.position.copy(actor.position).add(sunlight)
+  for(const patch of map.patches.values()){
+   const q=patch.frame.origin
+   const near=Math.hypot(p.x-q.x,p.y-q.y)<1.76*walkScale
+   if(patch.meshes[1])patch.meshes[1].castShadow=near
+  }
+  fog.density=(life.inside?0:.11)*close
+  scene.fog=close>.005?fog:null
+ }
+ function dispose(){
+  life.dispose()
+  scene.traverse(obj=>obj.geometry?.dispose())
+  material.dispose();sun.shadow.dispose()
+ }
+ return {map,life,scene,actor,pose,dispose,clearView,
+  get terrain(){return map.current.terrain},
+  get landscape(){return [...map.patches.values()].flatMap(p=>p.meshes)}}
+}
