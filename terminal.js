@@ -722,7 +722,7 @@ $('#panels').onclick=()=>{setPanels(document.body.classList.contains('panorama')
 $('#fit').onclick=()=>{resetPlane();show()}
 $('#overhead').onclick=()=>{plane.pitch=0;plane.yaw=0;draw()}
 $('#oblique').onclick=()=>{plane.pitch=50;plane.yaw=14;draw()}
-$('#in').onclick=()=>zoomPlane(1.3)
+$('#in').onclick=()=>zoomMap(1.3,0,0)
 $('#out').onclick=()=>zoomPlane(1/1.3)
 function stroke(i){
  if(i<0||!current())return
@@ -843,26 +843,36 @@ cv.onpointerup=e=>{
  if(hit||point)selectCell(hit?.i??at(point))
 }
 cv.onlostpointercapture=e=>{if(drag?.id===e.pointerId){let d=drag;drag=null;if(d.paint||d.lift)changed(d.old,true)}}
+// Browsing and selecting a single tile allow travel. A live brush or
+// placement tool keeps the camera on the map, even at maximum zoom.
+function zoomMap(factor,x,y,u=x,v=y){
+ if($('#survey').open||dialog.open)return
+ spin.pause()
+ const travel=!placing&&(!tab||tab===1&&op===5||tab===CIV&&!civBrush)
+ if(travel&&factor>1&&(flat?plane.zoom:mag)*factor>=(flat?4:2.7)){
+  const point=flat?null:unproject(x,y)
+  const id=globe.pick(x,y)?.i??(point?at(point):undefined)
+  if(id!==undefined){
+   window.phoneUI?.closePanel()
+   survey.open(id)
+   return
+  }
+ }
+ if(flat){panPlane(x,y,u,v);zoomPlane(factor,u,v);return}
+ const before=unproject(x,y)
+ hover(-1);mag=clamp(mag*factor,.65,12)
+ r=Math.min(cw*.36,ch*.401)*mag
+ const after=unproject(u,v)
+ angle=wrap(angle+(before&&after?before.lon-after.lon:(x-u)*65/r))
+ tilt=clamp(tilt+(before&&after?before.lat-after.lat:(v-y)*65/r),-90,90)
+ draw()
+}
 cv.onwheel=e=>{
  e.preventDefault()
  if(drag||$('#survey').open)return
- const xy=pos(e),i=globe.pick(...xy)?.i
- const scale=flat?plane.zoom:mag
- const factor=Math.exp(-clamp(e.deltaY*(e.deltaMode?20:1),-440,440)*.0015)
- spin.pause()
- if(!tab&&!placing&&e.deltaY<0&&i!==undefined&&scale*factor>=(flat?15:8)){
-  survey.open(i);return
- }
- if(flat)return zoomPlane(factor,...xy)
- const before=unproject(...xy)
- hover(-1);mag=clamp(mag*factor,.65,12)
- r=Math.min(cw*.36,ch*.401)*mag
- const after=unproject(...xy)
- if(before&&after){
-  tilt=clamp(tilt+before.lat-after.lat,-90,90)
-  angle=wrap(angle+before.lon-after.lon)
- }
- draw();spin.pointer(e)
+ const delta=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?ch:1)
+ zoomMap(Math.exp(-clamp(delta,-440,440)*.002),...pos(e))
+ spin.pointer(e)
 }
 onkeydown=e=>{
  if(dialog.open||$('#survey').open||drag)return

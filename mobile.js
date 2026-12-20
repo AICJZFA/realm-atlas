@@ -140,22 +140,8 @@ window.phoneUI=(()=>{
   const lost=target.onlostpointercapture
   target.onlostpointercapture=e=>{end(e,true);lost?.(e)}
  }
- gestures(cv,([x,y,d],[u,v,f])=>{
-  spin.pause()
-  if(!$("#survey").open&&!tab&&!placing&&f>d&&(flat?plane.zoom:mag)*f/d>=(flat?15:8)){
-   const hit=globe.pick(u,v)
-   if(hit){panel(false);survey.open(hit.i);return}
-  }
-  if($('#survey').open)return
-  if(flat){panPlane(x,y,u,v);zoomPlane(f/d,u,v);return}
-  const before=unproject(x,y)
-  mag=clamp(mag*f/d,.65,12);r=Math.min(cw*.36,ch*.401)*mag
-  const after=unproject(u,v)
-  angle=wrap(angle+(before&&after?before.lon-after.lon:(x-u)*65/r))
-  tilt=clamp(tilt+(before&&after?before.lat-after.lat:(v-y)*65/r),-90,90)
-  draw()
- })
+ gestures(cv,([x,y,d],[u,v,f])=>zoomMap((f/d)**1.2,x,y,u,v))
  gestures($("#surveyStage"),survey.pinch)
  phone.addEventListener('change',layout);layout()
- return {sync,pick,gestures,edit,selectMode:()=>phone.matches&&mode()===2}
+ return {sync,pick,gestures,edit,closePanel:()=>panel(false),selectMode:()=>phone.matches&&mode()===2}
 })()

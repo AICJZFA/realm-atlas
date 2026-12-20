@@ -7,7 +7,7 @@ const survey=(()=>{
  let src,local,canvas,engine,pointer,go,screenW,screenH,overview,selected,origin
  let timeline=0,dir=0,last=0,tid=0,zoom=0,goal=0,yaw=0,pitch=.29,step=0,facing=0,moving=false
  let route=[],destination
- let lastVisit,lastTap,overflow=0
+ let lastVisit,lastTap,overviewReturn=false
  let civil=true,returnReady=false
  const smooth=t=>(t=clamp(t,0,1),t*t*(3-2*t))
  const mix=(a,b,t)=>a+(b-a)*t
@@ -167,11 +167,11 @@ const survey=(()=>{
   if(flat&&!activeGrid()[id].shown)focusPoint({tileId:id})
   src=globe.survey(id);engine=src.renderer;canvas=src.canvas
   origin=canvas.parentNode
-  civil=true;returnReady=false;lastTap=null;overflow=0
+  civil=true;returnReady=false;lastTap=null;overviewReturn=false
   overview=src.camera.clone()
   stage.prepend(canvas)
   box.showModal();dimensions()
-  zoom=goal=0;timeline=0;dir=1;moving=false
+  outward=0;zoom=goal=0;timeline=0;dir=1;moving=false
   pointer=null;go=null
   box.classList.add('flying')
   $('#surveyMode').textContent='正在接近地表'
@@ -186,6 +186,10 @@ const survey=(()=>{
   if(tab&&document.body.classList.contains('panorama'))setPanels(true)
   turning=false;placing='';civBrush='';hoverId=-1
   adjustId=selected
+  if(overviewReturn){
+   if(flat)plane.zoom=1.6
+   else{mag=1;r=Math.min(cw*.36,ch*.401)}
+  }
   focusPoint({tileId:selected})
   returnReady=true
  }
@@ -378,12 +382,14 @@ const survey=(()=>{
  function animate(now){
   tid=0
   if(hidden())return
-  const dt=clamp((now-last)/1000,0,.078)
-  last=now
+  // A queued frame may predate the input that started the return flight.
+  // Keep motion steps bounded, but let camera transitions follow elapsed time.
+  const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(elapsed,.078)
+  last=Math.max(last,now)
   if(dir){
-   timeline=clamp(timeline+dt*speed()*(dir>0?.39:-.62),0,1)
+   timeline=clamp(timeline+elapsed*speed()*(dir>0?.65:-.85),0,1)
    if(timeline<=0&&dir<0)return finish()
-   if(timeline===1){
+   if(dir>0&&timeline===1){
     dir=0;box.classList.remove('flying')
    }
   }
@@ -411,8 +417,20 @@ const survey=(()=>{
   }
   if(dir||local.life.busy||local.map.pending||go||moving||sx||sy||keys.size||zoom!==goal)tid=requestAnimationFrame(animate)
  }
- function toggleView(){goal=goal>.52?0:1;start()}
- function reset(){stopTravel();spawn();goal=0;start()}
+ // Retain the excess past the overview in the target, independently
+ // of the animation speed. One continuous gesture can cross both levels.
+ let outward=0
+ function zoomSurface(amount){
+  if(dir||!local||local.life.talking||local.life.inside)return
+  const next=goal+amount+(amount>0?outward:0)
+  outward=Math.max(0,next-1)
+  if(outward>=.06){
+   outward=0;overviewReturn=true;leave();return
+  }
+  goal=clamp(next,0,1);start()
+ }
+ function toggleView(){outward=0;goal=goal>.52?0:1;start()}
+ function reset(){outward=0;stopTravel();spawn();goal=0;start()}
  back.onclick=leave
  $('#surveyView').onclick=toggleView
  $('#surveyReset').onclick=reset
@@ -427,8 +445,8 @@ const survey=(()=>{
  $('#surveyTerrain').onclick=()=>edit(1)
  $('#surveyCivic').onclick=()=>edit(CIV)
  $('#surveyNote').onclick=()=>edit('note')
- $('#surveyIn').onclick=()=>{goal=clamp(goal-.15,0,1);start()}
- $('#surveyOut').onclick=()=>{goal=clamp(goal+.15,0,1);start()}
+ $('#surveyIn').onclick=()=>zoomSurface(-.15)
+ $('#surveyOut').onclick=()=>zoomSurface(.15)
  stage.oncontextmenu=e=>e.preventDefault()
  stage.onpointerdown=e=>{
   if(dir||pointer||local.life.talking)return
@@ -440,6 +458,7 @@ const survey=(()=>{
   const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y
   if(!pointer.moved&&Math.hypot(dx,dy)<3)return
   pointer={id:pointer.id,x:e.clientX,y:e.clientY,moved:true}
+  outward=0
   if(goal>.93)goal=.61
   yaw-=dx*.007;pitch=clamp(pitch+dy*.005,.03,1.19)
   start()
@@ -460,12 +479,11 @@ const survey=(()=>{
   pointer=null
  }
  stage.onlostpointercapture=()=>{pointer=null}
- stage.onwheel=e=>{
+ box.onwheel=e=>{
+  if(local?.life.talking)return
   e.preventDefault()
-  if(dir)return
-  if(local.life.inside||local.life.talking)return
-  if(goal===1&&zoom>.98&&e.deltaY>0){leave();return}
-  goal=clamp(goal+clamp(e.deltaY*.0011,-.19,.19),0,1);start()
+  const delta=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?screenH:1)
+  zoomSurface(clamp(delta*.002,-.4,.4))
  }
  box.oncancel=e=>{e.preventDefault();leave()}
  box.onkeydown=e=>{
@@ -489,10 +507,7 @@ const survey=(()=>{
  function pinch(a,b){
   pointer=null
   if(dir||!local||local.life.inside||local.life.talking)return
-  const amount=Math.log(a[2]/b[2])*.65
-  overflow=amount>0&&goal===1?overflow+amount:0
-  if(overflow>.105){overflow=0;leave();return}
-  goal=clamp(goal+amount,0,1);start()
+  zoomSurface(Math.log(a[2]/b[2])*1.25)
  }
  return {open,pinch}
 })()
