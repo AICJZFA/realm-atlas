@@ -238,6 +238,13 @@ function borough(ctx){
   const label=lot.shop?'街角商铺':'沿街住宅'
   house(0,.33,1,label+' · '+(plots.length+1),lot.slot,lot.shop?'shop':'home',false,lot)
  }
+ // The settlement keeps its own scale when the countryside grows.
+ // Remote frontages use the same doors, rooms and save keys as town houses.
+ for(const lot of ctx.outskirts||[]){
+  house(0,0,1,lot.name,lot.slot,lot.shop?'shop':'home',false,lot)
+  plots.at(-1).zone=lot.zone
+ }
+ for(const route of routes)if(route.port?.extension)route.sections.push(...route.port.extension)
  const jobs=['巡城卫士','炼金师','商旅','吟游诗人','信使','林地法师','铁匠','牧羊人']
  for(let k=0;k<rank*3+3;k++){
   const id=site.tileId*31+k

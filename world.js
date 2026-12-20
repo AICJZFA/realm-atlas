@@ -48,6 +48,7 @@ const key='atlas-globe-v2',snapshot=()=>JSON.stringify(world)
 function validate(w){
  const ok=(a,l)=>Number.isInteger(a)&&a>=-1&&a<l
  if(!w||typeof w.name!=='string'||!w.name.trim()||w.name.length>16||![w.groups,w.countries].every(arr=>Array.isArray(arr)&&arr.length<=100&&arr.every(item=>typeof item.name==='string'&&item.name.trim()&&item.name.length<=10&&/^#[a-f0-9]{6}$/i.test(item.color)))||!w.countries.every(c=>ok(c.group,w.groups.length))||!Array.isArray(w.tiles)||w.tiles.length!==(w.frequency===undefined?3185:sizes.includes(w.frequency)?cellCount(w.frequency):-1))throw Error()
+ if(w.expanded!==undefined&&typeof w.expanded!=='boolean')throw Error()
  w.terrainSeed??=defaultTerrainSeed
  if(!Number.isInteger(w.terrainSeed)||w.terrainSeed<0||w.terrainSeed>4294967295)throw Error()
  // Older maps stored only the module and owner.

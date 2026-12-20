@@ -3,11 +3,13 @@
 // Travel always uses the undivided planet. Neither a projection's cut nor
 // the location of the longitude seam changes the walkable neighbor graph.
 const metresPerUnit=1.75/.083
+// Models, avatar, plots and elevation keep their original metre scale.
 const parcelArea=parcelM2/metresPerUnit**2
 const walkScale=Math.sqrt(parcelArea/(1.5*Math.sqrt(3))),groundScale=.42,buildingScale=.29
 // A saved elevation step is 100 metres at every grid frequency.
 const parcelRadiusM=walkScale*metresPerUnit
 function travelWorld(civil){
+ const scale=Math.sqrt(tileAreaM2(cells.length,world.expanded)/parcelM2)
  const unit=Math.sqrt(4*pi/(cells.length*1.5*Math.sqrt(3)))
  const step=unit*100/(groundScale*parcelRadiusM)
  const radius=i=>1+step*world.tiles[i][2]
@@ -85,10 +87,10 @@ function travelWorld(civil){
    const start=corner(a,b,left),end=corner(a,b,right)
    const ta=type(a),tb=type(b),ma=ta===MOUNTAIN,mb=tb===MOUNTAIN
    const wet=isWater(ta)&&isWater(tb),hot=isHot(ta)&&isHot(tb)
-   const bridge=plan.spans.get(a)
+   const bridge=plan.spans.get(a),reverse=plan.spans.get(b)
    const port=civil&&(plan.roads.get(a)?.get(b)||plan.roads.get(b)?.get(a)||
-    (bridge?.from===b?bridge.first:bridge?.to===b?bridge.last:null))
-   const lane=port?toStreet(port.surface)-.002:0
+    (bridge?.from===b?bridge.first:bridge?.to===b?bridge.last:null)||(reverse?.from===a?reverse.first:reverse?.to===a?reverse.last:null))
+   const lane=port?toStreet(port.surface)-(scale>1?.00065:.002):0
    const bank=ma?b:a
    const rise=civil&&(built(a)||built(b))
    let center=ma&&mb?(top(a)+top(b))*.5+(rand(a+b+702)*.23-.17)*groundScale:
@@ -144,10 +146,10 @@ function travelWorld(civil){
  }
  function tile(i){
   const c=cells[i],edges=c.near.map(n=>n.i)
-  return {i,c,edges,heights,land,site:sites.get(i),unit,layout:cells,h:radius(i),s:c.size,
+  return {i,c,edges,heights,land,scale,site:sites.get(i),unit,layout:cells,h:radius(i),s:c.size,
    radius,raised,plan,environment:environment(i,edges),baseZ:altitude(i),streetZ:street(i),seams:edges.map(n=>edge(i,n))}
  }
- return {tile,unit,plan,civil}
+ return {tile,unit,plan,civil,scale}
 }
 
 // Lambert tangent chart near the traveler. Project each common vertex only
@@ -157,7 +159,8 @@ function travelChart(worldData,center,previous){
  const axis=cells[center].axis
  const east=previous?previous.east.clone().applyQuaternion(new T.Quaternion().setFromUnitVectors(previous.axis,axis)):cells[center].east.clone()
  const north=V().crossVectors(axis,east).normalize()
- const factor=walkScale/worldData.unit
+ const areaTarget=parcelArea*worldData.scale**2
+ const factor=walkScale*worldData.scale/worldData.unit
  function project(v){
   const k=factor*Math.sqrt(2/Math.max(.001,1+v.dot(axis)))
   return V(v.dot(east)*k,v.dot(north)*k)
@@ -183,13 +186,13 @@ function travelChart(worldData,center,previous){
     gx[j]=(b.y-a.y)*.5;gy[j]=(a.x-b.x)*.5
     norm+=gx[j]**2+gy[j]**2
    }
-   const delta=parcelArea-area
+   const delta=areaTarget-area
    error=Math.max(error,Math.abs(delta))
    for(let j=0;j<n;j++){
     fan[j].x+=gx[j]*delta/norm;fan[j].y+=gy[j]*delta/norm
    }
   }
-  if(error<parcelArea*1e-7)break
+  if(error<areaTarget*1e-7)break
  }
  function frame(id,ring){
   const cell=cells[id],origin=project(cell.axis),N=ring.length
@@ -241,14 +244,14 @@ function travelStream(id,civil,view){
   for(const i of areaOf(current.id,4)){
    if(cells[i].axis.dot(chart.axis)<-.53)continue
    const q=chart.project(cells[i].axis)
-   const d=Math.hypot(p.x-q.x,p.y-q.y)/walkScale
-   if(d<4.18)close.set(i,d)
+   const d=Math.hypot(p.x-q.x,p.y-q.y)/(walkScale*data.scale)
+   if(d<(data.scale>1?3.1:4.18))close.set(i,d)
   }
   for(const [i,patch] of patches){
    if(close.has(i)||patch===current)continue
    view.drop(patch);patches.delete(i)
   }
-  queue=[...close.keys()].filter(i=>!patches.has(i)&&close.get(i)<3.57)
+  queue=[...close.keys()].filter(i=>!patches.has(i)&&close.get(i)<(data.scale>1?2.58:3.57))
    .sort((a,b)=>close.get(a)-close.get(b))
  }
  function pump(){
@@ -281,7 +284,7 @@ function travelStream(id,civil,view){
    if(!h.loft)continue
    const l=h.coords(q.x,q.y)
    if(Math.abs(l.x)<=h.w&&Math.abs(l.y)<=h.b){
-    g.z=t.town.z+.001+Realm.elevation(h,l);break
+    g.z=h.center.z+.001+Realm.elevation(h,l);break
    }
   }
   const roof=g.road&&arch(t,q.x,q.y)?null:t.roofs.sample(q.x,q.y)
@@ -303,7 +306,7 @@ function travelStream(id,civil,view){
    current=hit.patch
    // Transport the horizontal axes as we go. Reanchor both the avatar and
    // the click destination by their barycentric locations, never by tile ID alone.
-   if(cells[current.id].axis.dot(chart.axis)<.975){
+   if(cells[current.id].axis.dot(chart.axis)<(data.scale>1?.999:.975)){
     const end=goal&&find(goal.x,goal.y)
     chart=travelChart(data,current.id,chart)
     for(const patch of patches.values())project(patch)
@@ -311,7 +314,7 @@ function travelStream(id,civil,view){
     if(end)end.patch.frame.toWorld(end.local.x,end.local.y,0,goal)
    }
   }
-  if(changed||p.distanceToSquared(last)>(.1*walkScale)**2)request(p)
+  if(changed||p.distanceToSquared(last)>(.1*walkScale*data.scale)**2)request(p)
   return !!changed
  }
  current=load(id)

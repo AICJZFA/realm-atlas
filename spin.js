@@ -41,7 +41,7 @@ const spin=(()=>{
  }
  function frame(now){
   requestAnimationFrame(frame)
-  if(flat||drag||dialog.open||$('#regional')?.open||$('#survey')?.open||document.hidden){last=now;return}
+  if(flat||drag||dialog.open||$('#survey')?.open||document.hidden){last=now;return}
   const gliding=!!(vx||vy)
   if(!gliding&&(!enabled||inside||now<holdUntil)){last=now;return}
   if(now-last<(gliding?12:32))return

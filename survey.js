@@ -34,11 +34,17 @@ const survey=(()=>{
  function spawn(){
   const {block,span,ports,joints,along,footing}=local.terrain
   p.set(0,0,0);yaw=0;pitch=.28
-  if(local.terrain.town){
+  if(local.terrain.town&&local.terrain.places){
+   const place=local.terrain.places[0]
+   p.copy(place.point);yaw=place.heading;pitch=.21
+  }else if(local.terrain.town){
    const h=local.terrain.town.plots[0]
    if(h.front)p.copy(h.front).setZ(0)
    else p.set(Math.cos(h.a)*.425,Math.sin(h.a)*.425,0)
    yaw=h.a+pi/2;pitch=.17
+  }else if(local.terrain.places?.length&&!span){
+   const place=local.terrain.places[0]
+   p.copy(place.point);yaw=place.heading;pitch=.18
   }else if(block){
    const indices=[...(ports?.keys()||[])].map(n=>joints.indexOf(n)).filter(j=>j>=0)
    const options=[...indices,...joints.keys()]
@@ -91,6 +97,7 @@ const survey=(()=>{
    local.map.current.frame.toWorld(x,y,0,p)
    yaw=lastVisit.yaw;pitch=lastVisit.pitch;facing=lastVisit.facing
   }
+  if(q||resume)local.refreshDetail(p)
   if((!q&&!resume)||local.map.blocked(p.x,p.y))spawn()
   else{go=null;local.map.advance(p)}
   showInfo()
@@ -138,6 +145,17 @@ const survey=(()=>{
    stopTravel()
    go=local.map.current.frame.toWorld(f.x,f.y).setZ(0);goal=0;start()
   }
+  life.visit=place=>{
+   if(dir||life.inside||life.talking)return
+   const patch=local.map.current,frame=patch.frame,q=place.point
+   const target=frame.toWorld(q.x,q.y)
+   if(local.map.blocked(target.x,target.y))return
+   back.focus({preventScroll:true});stopTravel()
+   p.copy(target);local.map.advance(p)
+   const aim=frame.toWorld(q.x-.05*Math.sin(place.heading),q.y+.05*Math.cos(place.heading))
+   yaw=facing=Math.atan2(p.x-aim.x,aim.y-p.y);pitch=.18
+   goal=outward=0;lastTap=null;start()
+  }
   life.choose=item=>{
    back.focus({preventScroll:true})
    stopTravel()
@@ -156,7 +174,7 @@ const survey=(()=>{
   const b=local.terrain.b
   const title=civil&&src.plan.spans.has(selected)?'跨河桥':civil&&rankOf(src.site)?src.site.name:b.name
   $('#surveyName').textContent=title
-  $('#surveyMeta').textContent='地块 #'+String(selected+1).padStart(4,'0')+'　/　'+terrains[b.type]+'　/　'+altitude(world.tiles[selected][2])
+  $('#surveyMeta').textContent='地块 #'+String(selected+1).padStart(4,'0')+(src.scale>1?' · 100 km² · ':'　/　'+terrains[b.type]+'　/　')+altitude(world.tiles[selected][2])
   $('#surveyLocation').textContent=fmt(geo(src.c.axis))
   $('#surveyLayer').textContent=civil?'查看自然地形':'显示文明'
   $('#surveyLayer').hidden=false
@@ -207,7 +225,8 @@ const survey=(()=>{
   if(!returnReady)locate()
   const q=local?.map.current.frame.toLocal(p.x,p.y)
   lastVisit=q&&!local.life.inside&&civil?{world,id:selected,q,yaw,pitch,facing}:null
-  box.classList.remove('wide')
+  box.classList.remove('wide','country')
+  $('#longRoads').removeAttribute('d')
   stopTravel();box.classList.remove("indoors");local?.dispose();local=null
   if(engine){engine.shadowMap.enabled=false;engine.setClearColor(0,0)}
   origin.prepend(canvas)
@@ -219,7 +238,6 @@ const survey=(()=>{
    url.searchParams.set('tile',selected+1);history.replaceState(history.state,'',url)
   }
   show()
-  if(overviewReturn&&world.frequency===40)regional.open(selected,undefined,2)
  }
  function leave(){
   if(!box.open||dir<0)return
@@ -318,6 +336,19 @@ const survey=(()=>{
    return [(q.x+1)*screenW/2,(1-q.y)*screenH/2].join(',')
   })
   $('#surveyOutline').setAttribute('points',points.join(' '))
+  if(terrain.routes){
+   // Retain thin routes at a readable width at kilometre viewing distances.
+   let path=''
+   if(wide>.82)for(const patch of local.map.patches.values()){
+    for(const line of patch.terrain.routes){
+     line.forEach((v,j)=>{
+      const q=patch.frame.toWorld(v.x,v.y,v.z+patch.source.baseZ).project(camera)
+      path+=(j?'L':'M')+((1+q.x)*screenW/2).toFixed(1)+' '+((1-q.y)*screenH/2).toFixed(1)
+     })
+    }
+   }
+   $('#longRoads').setAttribute('d',path)
+  }
   $('#surveyWalker').setAttribute('transform','translate('+screenW/2+' '+screenH/2+') rotate('+((az-facing)/deg)+')')
  }
  function localFrame(v){
@@ -327,16 +358,20 @@ const survey=(()=>{
   const close=1-smooth(z*2.9)
   const az=yaw*(1-smooth((z-.62)/.38)),height=map.at(p.x,p.y).z
   const target=V(p.x,p.y,height+.084)
+  const scale=map.current.source.scale
   const full=Math.min(5.32,5.32/camera.aspect,Math.max(3.11,2.48/camera.aspect))*walkScale
   let dist=.363*Math.pow(full/.363,z),elev=mix(pitch,pi/2,smooth(z))
   if(z>.63)dist=Math.max(dist,mix(1.36,full,smooth((z-.63)/.37)))
+  // Give streets room in the middle of the gesture. The final part
+  // pulls back over the entire countryside without changing scenes.
+  if(scale>1)dist*=Math.pow(scale,smooth((z-.69)/.31))
   if(lift>.001)dist*=1+.08*lift
-  camera.fov=48-45*wide
+  camera.fov=48-45*wide+(scale>1?clamp(1-camera.aspect,0,.65)*36*close:0)
   dist*=Math.tan(24*deg)/Math.tan(camera.fov*deg/2)
   // A near plane sized for shoulder view loses depth precision when the
   // camera rises to the near-orthographic overhead view.
   camera.near=Math.max(.004,dist*.035)
-  camera.far=dist+Math.max(32,walkScale*(maxLevel*100/parcelRadiusM+3))
+  camera.far=dist+Math.max(32,walkScale*(maxLevel*100/parcelRadiusM+3*scale))
   camera.updateProjectionMatrix()
   const a=Math.sin(az),d=-Math.cos(az)
   // Raise the boom before it enters a slope or a roof immediately behind
@@ -377,7 +412,7 @@ const survey=(()=>{
   }
   render(local.scene,camera)
   locator(wide,az)
-  local.life.draw(camera,wide)
+  local.life.draw(camera,wide,z)
  }
  function start(){if(!tid){last=performance.now();tid=requestAnimationFrame(animate)}}
  function animate(now){
@@ -409,12 +444,19 @@ const survey=(()=>{
   cloud.style.opacity=smooth(1-Math.abs(timeline-.32)/.095)
   if(!dir){
    box.classList.toggle('wide',zoom>.88)
-   $('#surveyMode').textContent=local.life.inside?(local.life.inside.floors>1?(local.life.inside.level+1)+' 层 · '+local.life.inside.rooms[local.life.inside.level].name:'室内'):zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':'人物视角'
+   box.classList.toggle('country',!!local.terrain.places&&zoom>.84)
+   $('#surveyMode').textContent=local.life.inside?(local.life.inside.floors>1?(local.life.inside.level+1)+' 层 · '+local.life.inside.rooms[local.life.inside.level].name:'室内'):zoom>.85&&local.terrain.places?'点地标前往':zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':'人物视角'
    const source=local.map.current.source
    const hit=local.map.at(p.x,p.y),currentHeight=hit.z/walkScale-source.baseZ
    const climate=local.map.current.terrain.climateAt(hit.local.x,hit.local.y,currentHeight)
    $('#surveyLocation').textContent=local.life.inside?.loft?local.life.inside.zone+'　/　'+(local.life.inside.level===0?'右侧上楼':local.life.inside.level===2?'左侧下楼':local.life.inside.floors===3?'左上 · 右下':'右侧下楼'):Math.round(climate.altitude)+' 米 · '+Math.round(climate.temperature)+' °C · '+climate.belt+'　/　'+fmt(geo(source.c.axis))
-   $('#surveyView').textContent=goal>.52?'回到人物':'俯视全图'
+   if(local.terrain.places&&!local.life.inside){
+    const {x,y}=hit.local
+    const near=local.terrain.places.find(p=>Math.hypot(p.point.x-x,p.point.y-y)<.65)
+    const name=near?.name||local.terrain.town&&source.site.name||local.terrain.b.name
+    if($('#surveyName').textContent!==name)$('#surveyName').textContent=name
+   }
+   $('#surveyView').textContent=goal>.52?'回到人物':local.terrain.places?'地块全景':'俯视全图'
   }
   if(dir||local.life.busy||local.map.pending||go||moving||sx||sy||keys.size||zoom!==goal)tid=requestAnimationFrame(animate)
  }

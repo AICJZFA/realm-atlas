@@ -42,14 +42,48 @@ function surveyScene(src,civil){
     obj.geometry.computeVertexNormals()
     obj.geometry.computeBoundingSphere()
    }
-   if(k&&terrain.obstacles.length)patch.canopy=pos.slice()
+   if(k&&!terrain.populate&&terrain.obstacles.length)patch.canopy=pos.slice()
   })
   for(const tree of terrain.obstacles){
    tree.hidden=false
    tree.tip=frame.toWorld(tree.x,tree.y,tree.z+tree.height+source.baseZ)
   }
  }
+ // The large polygon and its houses persist as the camera moves. Only
+ // the nearby undergrowth and trunks have to be rebuilt while walking.
+ function releaseDetail(patch){
+  if(!patch.detail)return
+  scene.remove(patch.detail)
+  patch.detail.geometry.dispose()
+  patch.detail=null;patch.canopy=null;patch.detailFrame=null
+  patch.terrain.obstacles=[]
+ }
+ function refreshDetail(p){
+  if(!map.current.terrain.populate)return
+  // Extend the search by about 300 m across a boundary. The neighbor
+  // supplies its own trunks before the character reaches the seam.
+  for(const patch of map.patches.values()){
+   const local=patch.frame.toLocal(p.x,p.y,.065)
+   if(!local){releaseDetail(patch);continue}
+   if(patch.detailFrame===patch.frame&&patch.detailAt.distanceToSquared(local)<.18**2)continue
+   releaseDetail(patch)
+   populate(patch,local)
+  }
+ }
+ function populate(patch,local){
+  const {terrain,source,frame}=patch
+  const {data,trees}=terrain.populate(local.x,local.y)
+  const pos=new Float32Array(data.pos.length),v=V()
+  for(let j=0;j<pos.length;j+=3)
+   frame.toWorld(data.pos[j],data.pos[j+1],data.pos[j+2]+source.baseZ,v).toArray(pos,j)
+  patch.detailAt=local;patch.detailFrame=frame
+  patch.detail=mesh(scene,{...data,pos})
+  terrain.obstacles=trees
+  for(const tree of trees)tree.tip=frame.toWorld(tree.x,tree.y,tree.z+tree.height+source.baseZ)
+  patch.canopy=trees.length?pos:null
+ }
  function drop(patch){
+  releaseDetail(patch)
   patch.imports?.removeFromParent()
   for(const obj of patch.meshes){scene.remove(obj);obj.geometry.dispose()}
  }
@@ -60,7 +94,7 @@ function surveyScene(src,civil){
   const dx=eye.x-at.x,dy=eye.y-at.y,dist=dx*dx+dy*dy
   for(const patch of map.patches.values()){
    if(!patch.canopy)continue
-   const attr=patch.meshes[1].geometry.attributes.position
+   const attr=(patch.detail||patch.meshes[1]).geometry.attributes.position
    for(const tree of patch.terrain.obstacles){
     const q=tree.tip,t=clamp(((q.x-at.x)*dx+(q.y-at.y)*dy)/(dist||1),0,1)
     const hide=close&&q.z>at.z+(eye.z-at.z)*t-.026&&
@@ -162,6 +196,7 @@ function surveyScene(src,civil){
  const shadow=group(actor)
  model(shadow,s=>s(0,0,.24,.16,.008,.003,'#493d2a',10,1))
  function pose(p,yaw,step,moving,close){
+  refreshDetail(p)
   if(hardware){
    modelLibrary.character(actor,"hero",1,moving,performance.now()/1000)
    for(const patch of map.patches.values())modelLibrary.buildings(patch,scene)
@@ -185,8 +220,12 @@ function surveyScene(src,civil){
   sun.position.copy(actor.position).add(sunlight)
   for(const patch of map.patches.values()){
    const q=patch.frame.origin
-   const near=Math.hypot(p.x-q.x,p.y-q.y)<1.76*walkScale
+   const near=patch===map.current||Math.hypot(p.x-q.x,p.y-q.y)<1.76*walkScale
    if(patch.meshes[1])patch.meshes[1].castShadow=near
+   if(patch.terrain.populate){
+    const visible=close<.2||patch===map.current||p.distanceTo(q)<1.4*walkScale*patch.source.scale
+    for(const part of patch.meshes)part.visible=visible
+   }
   }
   fog.density=(life.inside?0:.11)*close
   scene.fog=close>.005?fog:null
@@ -196,7 +235,7 @@ function surveyScene(src,civil){
   scene.traverse(obj=>obj.geometry?.dispose())
   material.dispose();sun.shadow.dispose()
  }
- return {map,life,scene,actor,pose,dispose,clearView,
+ return {map,life,scene,actor,pose,dispose,clearView,refreshDetail,
   get terrain(){return map.current.terrain},
   get landscape(){return [...map.patches.values()].flatMap(p=>p.meshes)}}
 }

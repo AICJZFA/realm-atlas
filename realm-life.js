@@ -3,10 +3,11 @@ const journeys=new WeakMap()
 function realmLife(scene,map,model,hardware){
  const labels=$('#realmLabels'),prompt=$('#interact'),panel=$('#encounter')
  const suffix=[world.name,world.frequency,world.terrainSeed].join('/')+(world.generator===1?'/RA1':'')
- const saveKey='atlas-journey-2/'+suffix
+ const originalKey='atlas-journey-2/'+suffix
+ const saveKey=originalKey+(world.expanded?'/large':'')
  if(!journeys.has(world)){
   let saved={}
-  try{saved=JSON.parse(localStorage.getItem(saveKey)??localStorage.getItem('atlas-journey-1/'+suffix))||{}}catch{}
+  try{saved=JSON.parse(localStorage.getItem(saveKey)??(world.expanded?localStorage.getItem(originalKey):null)??localStorage.getItem('atlas-journey-1/'+suffix))||{}}catch{}
   journeys.set(world,Realm.decode(saved))
  }
  const story=journeys.get(world)
@@ -28,6 +29,12 @@ function realmLife(scene,map,model,hardware){
  function setup(next){
   patch=next;clear(people);clear(room);loaded=null;items=[];labels.replaceChildren()
   const town=patch.terrain.town
+  for(const place of patch.terrain.places||[]){
+   const button=document.createElement('button')
+   button.className='landmark';button.hidden=true
+   button.onclick=()=>api.visit(place)
+   place.label=button;labels.append(button)
+  }
   if(!town)return
   Realm.restore(story,town,patch.id)
   items=[...town.plots.map(h=>Object.assign(h,{pos:point(h.door)})),...town.locals.map(n=>person(n,people))]
@@ -207,10 +214,39 @@ function realmLife(scene,map,model,hardware){
   prompt.hidden=!!active||!near
   if(!prompt.hidden)prompt.textContent=near.object?'E　使用 · '+near.object:near.inDoorway&&near.open?'请先走过门槛':'E　'+(near.kind==='npc'?'交谈 · ':near.open?'关门 · ':'开门 · ')+near.name
  }
- function draw(cam,wide){
-  labels.hidden=!!inside||wide<.72||!!active
+ function draw(cam,wide,z){
+  labels.hidden=!!inside||(patch.terrain.places?z<.58:wide<.72)||!!active
   if(labels.hidden)return
   const used=[{x:innerWidth/2,y:innerHeight/2}]
+  const overview=patch.terrain.places&&z>.84
+  let pins=''
+  for(const place of patch.terrain.places||[]){
+   const button=place.label
+   button.hidden=true
+   if(!overview)continue
+   const q=point(place.point),distance=Math.round(Math.hypot(q.x-player.x,q.y-player.y)*metresPerUnit)
+   if(distance<35)continue
+   q.project(cam)
+   const x=(1+q.x)*innerWidth/2,y=(1-q.y)*innerHeight/2
+   if(x<4||y<120||x>innerWidth-4||y>innerHeight-72||used.length>6)continue
+   const sign=x<innerWidth/2?-1:1
+   const options=[[72*sign,0],[58*sign,-44],[58*sign,44],[0,-46],[0,46]]
+   for(const [dx,dy] of options){
+    const X=clamp(x+dx,66,innerWidth-66),Y=y+dy
+    if(Y<136||Y>innerHeight-100||used.some(p=>Math.abs(p.x-X)<(p===used[0]?82:128)&&Math.abs(p.y-Y)<44))continue
+    const label=place.name.length>5?place.name.slice(0,4)+'…':place.name
+    button.textContent=label+' · '+(distance<1000?distance+' m':(distance/1000).toFixed(1)+' km')
+    button.hidden=false;button.style.left=X+'px';button.style.top=Y+'px'
+    pins+='M'+x+' '+y+'L'+X+' '+Y+'M'+(x-3)+' '+y+'a3 3 0 1 0 6 0a3 3 0 1 0 -6 0'
+    used.push({x:X,y:Y})
+    break
+   }
+  }
+  $('#journeyPins').setAttribute('d',pins)
+  if(overview){
+   for(const item of items)item.label.hidden=true
+   return
+  }
   const priority=n=>n.keep?0:n.index===0?1:n.kind==='npc'&&n.id%3===0?2:n.index<10?3:n.kind==='npc'?4:5
   for(const n of [...items].sort((a,b)=>priority(a)-priority(b))){
    const u=n.pos.clone().project(cam)

@@ -65,6 +65,8 @@ function journeyMenus(sim,story,ui){
   ui.pause()
   const {tile,terrain,local,inside}=place(),day=sim.calendar()
   const farm=sim.s.farms[tile],biome=terrain.b
+  const openLand=(!terrain.town||terrain.places&&Math.hypot(local.x,local.y)>1.1)&&
+   !terrain.reserved?.some(p=>Math.hypot(p.x-local.x,p.y-local.y)<p.r)
   const atFarm=farm&&Math.hypot(local.x-farm.x,local.y-farm.y)<.05
   panel.hidden=false;panel.replaceChildren()
   text('strong','旅程手册　／　'+tab)
@@ -85,7 +87,7 @@ function journeyMenus(sim,story,ui){
    for(const k of ['sickle','rune'])if(sim.count(k))act((sim.s.equipped===k?'卸下':'装备')+names[k],()=>{
     sim.s.equipped=sim.s.equipped===k?null:k;return true
    })
-   if(!inside&&!terrain.town)act('采集 · 5 体力',()=>sim.gather(tile,biome.type),'已收入行囊。','仅限森林、平原和湿地，每块地每天一次，需要 5 点体力。')
+   if(!inside&&openLand)act('采集 · 5 体力',()=>sim.gather(tile,biome.type),'已收入行囊。','仅限森林、平原和湿地，每块地每天一次，需要 5 点体力。')
    text('small','等待会推进制作和商店营业时间。过夜结算作物和牲畜。')
    act('等一小时',()=>{sim.advance(60);return true})
    act('休息到明早',()=>{sim.advance(1440-sim.s.minutes%1440+480);story.energy=100;return true},'新的一天开始了。')
@@ -113,7 +115,7 @@ function journeyMenus(sim,story,ui){
     text('p','在平原或林间寻找一片平缓空地。四块苗床共用一座小农场，每个地块可建一座。')
     act('在脚下开垦 · 10 体力',()=>{
      const {x,y}=local
-     if(inside||terrain.town||![PLAIN,FOREST].includes(biome.type)||terrain.extent(x,y)>.94)return false
+     if(inside||!openLand||![PLAIN,FOREST].includes(biome.type)||terrain.extent(x,y)>.94)return false
      const g=terrain.footing(x,y),env=terrain.climateAt(x,y,g.z)
      if(g.road||g.wet||env.slope>.32||terrain.obstacles.some(o=>Math.hypot(o.x-x,o.y-y)<.024))return false
      return sim.settle(tile,x,y,env.moisture)

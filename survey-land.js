@@ -26,8 +26,8 @@ function surveyLand(src,civil){
  }
  // Bin triangles once. The walker, the ground mesh and every prop query
  // the same barycentric surface. A second layer records roofs and walls.
- function field(){
-  const bins=new Map(),bin=n=>Math.floor(n*16)
+ function field(rate=16){
+  const bins=new Map(),bin=n=>Math.floor(n*rate)
   function put(a,b,c,color){
    const u=b.x-a.x,v=b.y-a.y,x=c.x-a.x,y=c.y-a.y,det=u*y-v*x
    if(Math.abs(det)<1e-10)return
@@ -52,7 +52,8 @@ function surveyLand(src,civil){
   }
   return {put,sample}
  }
- const coarse=field(),floor=field(),roads=field(),roofs=field()
+ const wide=src.scale>1
+ const coarse=field(),floor=field(wide?1:16),roads=field(wide?2:16),roofs=field(wide?2:16)
  const raw=flat?layout.hex:c.corners,up=flat?V(0,0,1):c.axis
  const project=p=>{
   if(flat)return V(p.x/src.s,p.y/src.s,(p.z-h)/unit)
@@ -99,10 +100,11 @@ function surveyLand(src,civil){
    z=(noise(x,y,2.6)*.067+rough*.051)*(stream?.32:1)*(.46+.54*fade)
    if(isWater(other)&&d>.74)z-=.031*smooth((d-.74)*4)
   }
-  if(built&&!block)z*=smooth((d-.68)*5)
+  if(built&&!block&&!wide)z*=smooth((d-.68)*5)
   return {z:clamp(z,-1.45,1.8),color}
  }
  function habitatAt(x,y){
+  if(wide){x/=src.scale;y/=src.scale}
   const d=clamp(extent(x,y),0,1)
   const j=Math.floor((Math.atan2(-x,y)/(pi*2)+1)%1*sides)%sides
   const a=ring[j],m=ring[(j+1)%sides]
@@ -120,7 +122,7 @@ function surveyLand(src,civil){
   return {...localClimate(src,env,z,slope,Math.sign(c.axis.y)*north/(1+slope)),cover:env.cover}
  }
  const batches=[],palette=new Map()
- function batch(){
+ function batch(keep=true){
   const pos=[],colors=[],rawColors=[]
   function emit(a,b,c,hex,m=1){
    if(!palette.has(hex))palette.set(hex,new T.Color(hex))
@@ -133,12 +135,15 @@ function surveyLand(src,civil){
   }
   function quad(a,b,c,d,hex,m=1){emit(a,b,c,hex,m);emit(a,c,d,hex,m)}
   const data={pos,colors,rawColors,emit,quad}
-  batches.push(data);return data
+  if(keep)batches.push(data)
+  return data
  }
  const ground=batch(),props=batch()
  const along=(j,u,r)=>ring[j].clone().lerp(ring[(j+1)%sides],u).multiplyScalar(r)
  let low=Infinity,high=-Infinity
  const limits=z=>{low=Math.min(low,z);high=Math.max(high,z)}
+ if(wide)return expanseLand({src,civil,b,t,site,built,block,span,ports,along,extent,ring,base,noise,smooth,wet,fire,
+  floor,roads,roofs,ground,props,batches,batch,climateAt,habitatAt,random})
  // Civic meshes use the same shared gates, road ports and angles, with a
  // regular local frame. Extra height on steep transitions is compressed.
  const accent=world.countries[world.tiles[i][1]]?.color||'#367b9a'

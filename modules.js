@@ -506,11 +506,10 @@ function rasterize(canvas,chunks,camera,local=false){
    pts[j+1]=h/2-(a*mat[1]+b*mat[5]+c*mat[9])*sx
    pts[j+2]=(flat?4:0)+a*mat[2]+b*mat[6]+c*mat[10]
   }
-  for(let j=0;j<count;j+=9){
+  function paint(pts,j,color){
    const x=pts[j],y=pts[j+1],z=pts[j+2],b=pts[j+3],c=pts[j+4],u=pts[j+6],v=pts[j+7]
-   if(local?Math.min(z,pts[j+5],pts[j+8])<0:Math.max(z,pts[j+5],pts[j+8])<0)continue
    let det=(b-x)*(v-y)-(u-x)*(c-y)
-   if(Math.abs(det)<1e-6)continue
+   if(Math.abs(det)<1e-6)return
    const minX=Math.max(0,Math.ceil(Math.min(x,b,u))),maxX=Math.min(w-1,Math.max(x,b,u))
    const minY=Math.max(0,Math.ceil(Math.min(y,c,v))),maxY=Math.min(h-1,Math.max(y,c,v))
    const light=local||flat?255:255*(.81+.25*((.45*(w/2-x)+.56*(h/2-y))/sx+.69*z))
@@ -520,8 +519,36 @@ function rasterize(canvas,chunks,camera,local=false){
     const k=row*w+col,d=z+s*(pts[j+5]-z)+t*(pts[j+8]-z)
     if(d<depth[k])continue
     depth[k]=d
-    pixels[k*4]=rgb[j]*light;pixels[k*4+1]=rgb[j+1]*light;pixels[k*4+2]=rgb[j+2]*light;pixels[k*4+3]=255
+    pixels[k*4]=rgb[color]*light;pixels[k*4+1]=rgb[color+1]*light;pixels[k*4+2]=rgb[color+2]*light;pixels[k*4+3]=255
    }
+  }
+  // A single large terrain face may run from behind the camera to the
+  // horizon. Clip crossing edges before projection; throwing out the whole
+  // triangle would leave a hole directly beneath the walker.
+  function clip(j){
+   const points=[],m=transform
+   for(let k=j;k<j+9;k+=3){
+    const x=xyz[k],y=xyz[k+1],z=xyz[k+2]
+    points.push(V(x*m[0]+y*m[4]+z*m[8]+m[12],x*m[1]+y*m[5]+z*m[9]+m[13],-(x*m[2]+y*m[6]+z*m[10]+m[14])))
+   }
+   const polygon=[]
+   for(let k=0;k<3;k++){
+    const a=points[k],b=points[(k+1)%3]
+    if(a.z>camera.near)polygon.push(a)
+    if((a.z>camera.near)!==(b.z>camera.near))polygon.push(a.clone().lerp(b,(camera.near-a.z)/(b.z-a.z)))
+   }
+   const projected=[]
+   for(const p of polygon){
+    const factor=perspective?sx/p.z:sx
+    projected.push(p.x*factor+w/2,h/2-p.y*factor,1/p.z)
+   }
+   paint(projected,0,j)
+   if(polygon.length===4)paint([...projected.slice(0,3),...projected.slice(6)],0,j)
+  }
+  for(let j=0;j<count;j+=9){
+   if(Math.max(pts[j+2],pts[j+5],pts[j+8])<0)continue
+   if(local&&Math.min(pts[j+2],pts[j+5],pts[j+8])<0)clip(j)
+   else paint(pts,j,j)
   }
  }
  g.putImageData(frame,0,0)

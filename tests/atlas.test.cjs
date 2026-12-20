@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const ctx=vm.createContext({flat:false,surface:'globe',window:{addEventListener(){}}})
-for(const name of ['three.min','grid','terrain','biomes','geography','world','civilization','projection','relief','landscapes','settlements','urban','entities','realm-views','kingdom','travel','survey-land']){
+for(const name of ['three.min','grid','terrain','biomes','geography','world','civilization','projection','relief','landscapes','settlements','urban','entities','realm-views','kingdom','travel','survey-land','expanse']){
  vm.runInContext(fs.readFileSync(path.join(__dirname,'..',name+'.js'),'utf8'),ctx,{filename:name+'.js'})
 }
 const run=s=>vm.runInContext(s,ctx)
@@ -14,33 +14,119 @@ test('standard world survives seed import, save and has reciprocal travel edges'
  const data=run('travelWorld(false)'),a=data.tile(0)
  assert.ok(data.tile(a.edges[0]).edges.includes(0))
 })
-test('fine addresses round trip including polar bands and shared world corners',()=>{
- const index=run('atlasIndex')
- for(let region of [0,1,800100,index.total-1])for(let lot=0;lot<10;lot++){
-  const id=index.locate(index.center(region,lot))
-  assert.equal(id.region,region)
-  assert.equal(id.lot,lot)
- }
- const a=run('cells[0]'),b=a.near[0]
- assert.deepEqual(index.locate(a.corners[0]),index.locate(b.corners.find(v=>v===a.corners[0])))
-})
-test('legacy maps keep their scale and cannot be stretched',()=>{
+test('legacy maps keep their scale through normal imports and cannot cross scales via remap',()=>{
  assert.throws(()=>run('remap(sample(true,14),40)'))
  assert.throws(()=>run('remap(world,14)'))
  assert.equal(run('validate(sample(true,14)).tiles.length'),1962)
 })
-test('visible regions cover poles and longitude seam without duplicate IDs',()=>{
- const index=run('atlasIndex')
- for(const lat of [-90,-89.5,-20,0,89.9,90]){
-  const ids=new Set(),point=run('direction({lat:'+lat+',lon:180})')
-  index.nearby(point,.02,(id,x,dx,y,dy)=>{
-   assert.ok(!ids.has(id)&&id>=0&&id<index.total)
-   assert.ok(Math.abs(dx*dy*index.total-1)<1e-9)
-   ids.add(id)
-  })
-  assert.ok(ids.has(index.locate(point).region))
-  for(const lon of [-179.8,179.8]){
-   assert.ok(ids.has(index.locate(run('direction({lat:'+lat+',lon:'+lon+'})')).region))
+test('a walking tile covers 100 km² including the pentagons, with normal sized doors and remote houses',()=>{
+ const {data,chart,seat,ids}=run(`(()=>{
+  const seat=world.sites[0].tileId
+  const data=travelWorld(true)
+  return {data,chart:travelChart(data,seat),seat,ids:[seat,cells.find(c=>c.near.length===5).i]}
+ })()`)
+ const metres=run('metresPerUnit')
+ for(const id of ids){
+  const source=data.tile(id),t=ctx.surveyLand(source,true)
+  const frame=(id===seat?chart:ctx.travelChart(data,id)).frame(id,t.ring)
+  const pts=frame.offset
+  const area=pts.reduce((s,p,j)=>s+p.x*pts[(j+1)%pts.length].y-p.y*pts[(j+1)%pts.length].x,0)/2
+  assert.ok(Math.abs(area*metres**2-1e8)<50)
+  assert.ok(t.places.length>=3)
+  if(id!==seat)continue
+  const plots=t.town.plots
+  assert.ok(plots.some(h=>h.center.length()*run('parcelRadiusM')>2500))
+  for(const h of plots){
+   const a=frame.toWorld(h.center.x,h.center.y),v=h.p(h.w,0,0),b=frame.toWorld(v.x,v.y)
+   assert.ok(a.distanceTo(b)*metres<20)
+   if(h.band==='outpost'){
+    assert.ok(Math.abs(t.floor.sample(h.center.x,h.center.y).z-h.center.z)<.002)
+    assert.ok(t.footing(h.door.x,h.door.y).road)
+   }
   }
+  assert.equal(new Set(plots.map(p=>p.key)).size,plots.length)
+  for(const p of t.places){
+   const v=p.point
+   assert.ok(!t.town.walls(v.x,v.y))
+   assert.ok(t.floor.sample(v.x,v.y))
+  }
+  for(const r of t.town.routes){
+   for(const [a,b] of r.sections){
+    const c=a.clone().lerp(b,.5),g=t.footing(c.x,c.y)
+    assert.ok(g.road && Math.abs(c.z-g.z)<.006)
+   }
+  }
+  const next=source.edges.find(n=>t.ports?.has(n))
+  assert.ok(next!==undefined)
+  const other=data.tile(next),u=ctx.surveyLand(other,true),fr=chart.frame(next,u.ring)
+  for(let k=0;k<=80;k++){
+   const a=t.along(source.edges.indexOf(next),k/80,1),b=u.along(other.edges.indexOf(id),1-k/80,1)
+   const A=t.footing(a.x,a.y),B=u.footing(b.x,b.y)
+   assert.ok(frame.toWorld(a.x,a.y,A.z+source.baseZ).distanceTo(fr.toWorld(b.x,b.y,B.z+other.baseZ))<1e-5)
+   if(k===40)assert.ok(A.road&&B.road)
+  }
+ }
+})
+test('streamed vegetation repeats with no extra saved parcels',()=>{
+ const source=run('travelWorld(false).tile(world.tiles.findIndex(t=>t[0]===FOREST))')
+ const t=ctx.surveyLand(source,false),before=run('snapshot()')
+ const first=t.populate(0,0)
+ t.populate(5,5)
+ assert.ok(first.data.pos.length>0)
+ assert.deepEqual(first.trees,t.populate(0,0).trees)
+ assert.equal(t.batches.length,2)
+ assert.equal(run('snapshot()'),before)
+})
+test('an expanded map keeps original IDs and connects city, bridge and opposite bank',()=>{
+ run(`
+  world=validate({...sample(true,6),expanded:true});cells=gridFor(6)
+  world.tiles=cells.map(()=>[PLAIN,0,1])
+  const middle=cells.find(c=>c.near.length===6&&c.near.every(n=>n.near.length===6))
+  const left=middle.near[0].i,right=middle.near[3].i
+  world.tiles[middle.i]=[RIVER,0,1]
+  world.sites=[left,right].map(tileId=>({tileId,model:'city',expand:false}))
+ `)
+ const snapshot=run('snapshot()')
+ const map=run('travelStream(middle.i,true,{project(){},drop(){}})')
+ while(map.pending)map.pump()
+ const bridge=map.current
+ assert.ok(bridge.terrain.span)
+ for(const id of run('[left,right]')){
+  const side=map.patches.get(id)
+  const a=side.terrain.along(side.source.edges.indexOf(bridge.id),.5,1)
+  const b=bridge.terrain.along(bridge.source.edges.indexOf(id),.5,1)
+  const p=side.frame.toWorld(a.x,a.y)
+  assert.ok(p.distanceTo(bridge.frame.toWorld(b.x,b.y))<1e-6)
+  const g=side.terrain.footing(a.x,a.y),h=bridge.terrain.footing(b.x,b.y)
+  assert.ok(g.road&&h.road)
+  assert.ok(Math.abs(g.z+side.source.baseZ-h.z-bridge.source.baseZ)<1e-6)
+  assert.ok(!map.blocked(p.x,p.y))
+  p.lerp(side.frame.origin,.0005)
+  assert.ok(map.advance(p))
+  assert.equal(map.current.id,id)
+  p.copy(map.current.frame.toWorld(a.x*.999,a.y*.999))
+  assert.ok(map.at(p.x,p.y).road)
+  p.lerp(bridge.frame.origin,.003)
+  assert.ok(map.advance(p))
+  assert.equal(map.current.id,bridge.id)
+ }
+ assert.equal(run('snapshot()'),snapshot)
+})
+test('expanded terrain can spawn on all biome types without missing ground',()=>{
+ const data=run(`(()=>{
+  world=sample(true,6);world.expanded=true;cells=gridFor(6)
+  for(let i=0;i<terrains.length;i++)world.tiles[i]=[i,-1,defaultLevels[i]]
+  return travelWorld(false)
+ })()`)
+ for(let i=0;i<run('terrains.length');i++){
+  const t=ctx.surveyLand(data.tile(i),false)
+  assert.ok(t.places.length>=3)
+  for(const place of t.places){
+   const {x,y}=place.point
+   const floor=t.floor.sample(x,y)
+   assert.ok(floor&&Number.isFinite(floor.z))
+   assert.ok(!t.roofs.sample(x,y))
+  }
+  assert.ok(t.batches.every(b=>b.pos.every(Number.isFinite)))
  }
 })
