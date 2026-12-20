@@ -154,3 +154,37 @@ test('Local GLB parser accepts a triangle and rejects external resources',async(
  await assert.rejects(parse(glb()),/嵌入/)
  await assert.rejects(parse(new ArrayBuffer(4)),/GLB/)
 })
+
+test('Forest courtyards leave gaps and both districts can walk to their shared avenue',()=>{
+ const pair=run(`(()=>{
+  world=sample(true,6);cells=gridFor(6)
+  world.terrainSeed=81
+  world.tiles=cells.map(()=>[FOREST,0,1])
+  const ids=[0,cells[0].near[0].i]
+  world.sites=ids.map(tileId=>({tileId,name:'A'+tileId,model:'city',expand:false}))
+  clearCivilization()
+  const atlas=travelWorld(true)
+  return ids.map(id=>({id,town:surveyLand(atlas.tile(id),true).town}))
+ })()`)
+ for(const {id,town} of pair){
+  const other=pair.find(p=>p.id!==id).id
+  const route=town.routes.find(r=>r.neighbor===other)
+  assert.ok(route.internal)
+  const end=town.network.exits.get(other)
+  assert.ok(end)
+  const [l,r]=route.sections.at(-1)
+  assert.ok(end.distanceTo(l.clone().lerp(r,.5).setZ(0))<1e-8)
+  const j=town.sectors.findIndex(s=>s.green)
+  assert.ok(j>=0)
+  const gap=town.street(town.axes[j]+Math.PI/(2*town.axes.length),.205).setZ(0)
+  assert.ok(town.network.nodes.every(p=>p.distanceTo(gap)>.046))
+  for(const house of town.plots){
+   const path=town.network.path(house.door,end)
+   assert.ok(path.length,house.key)
+   for(let i=1;i<path.length;i++)for(let k=0;k<=24;k++){
+    const p=path[i-1].clone().lerp(path[i],k/24)
+    assert.ok(!town.walls(p.x,p.y),house.key)
+   }
+  }
+ }
+})

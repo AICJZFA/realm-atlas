@@ -20,7 +20,11 @@ function borough(ctx){
   const [t,,height]=world.tiles[id],slope=Math.abs(height-world.tiles[site.tileId][2])
   const coast=isWater(t),gate=!!ports?.get(id)
   const zone=coast?'滨水区':slope>1?'坡地花园':gate?'商贸区':t===FOREST?'林苑':roll(j+573)<.5?'工匠区':'居住区'
-  return {id,gate,coast,slope,zone,depth:coast?-.024:slope>1?-.016:gate?.012:.02*(roll(71+j)-.5)}
+  const internal=!!block&&!block.outside[j]&&gate
+  // Palace courtyards need continuous access. Elsewhere leave green
+  // sectors open and connect their squares by radial footpaths.
+  const green=city&&rank<5&&!gate&&(coast||slope>1||t===FOREST||zone==='居住区')
+  return {internal,green,id,gate,coast,slope,zone,depth:coast?-.024:slope>1?-.016:gate?.012:.02*(roll(71+j)-.5)}
  })
  const radii=city?[.205,.425,.65]:[.425]
  const origin=Math.atan2(along(0,.5,1).y,along(0,.5,1).x)
@@ -29,11 +33,17 @@ function borough(ctx){
   const depth=sectors[j].depth*(1-t)+sectors[(j+1)%N].depth*t
   return d+Math.sin(pi*t)**2*(d===.205?.26:d===.425?.48:1)*(depth+.009*Math.sin(a*3+roll(80)*tau))
  }
+ const paved=(a,d)=>{
+  const k=((a-origin)/tau%1+1)%1
+  return d!==.205||!sectors[Math.floor(k*N)%N].green
+ }
  const street=(a,d)=>place(a,radius(a,d))
  const plazas=[],links=[]
  for(const d of radii){
-  for(let j=0;j<72;j++){
-   const p=(k,x)=>place(tau*k/72,radius(tau*k/72,d)+x).setZ(z+.002)
+  const steps=N*12
+  for(let j=0;j<steps;j++){
+   if(!paved(origin+tau*(j+.5)/steps,d))continue
+   const p=(k,x)=>place(origin+tau*k/steps,radius(origin+tau*k/steps,d)+x).setZ(z+.002)
    const width=d===.425?(city?.024:.016):.014
    lane(p(j,-width),p(j+1,-width),p(j+1,width),p(j,width),city?'#c4ad8c':'#ccb072')
    for(const s of [-1,1])lane(p(j,width*s),p(j+1,width*s),p(j+1,(width+.003)*s),p(j,(width+.003)*s),'#907655')
@@ -106,8 +116,8 @@ function borough(ctx){
   }
   const pt=(d,w)=>place(a,d).add(V(-Math.sin(a)*w,Math.cos(a)*w,.003))
   const end=(w)=>along(j,.5+w*port.width,1).setZ((port.surface-streetZ)/unit*buildingScale)
-  const width=port?(city?.028:.019):.012
-  const route={neighbor:joints[j],a,width,port,sections:[]}
+  const width=sector.internal?.036:port?(city?.028:.019):.012
+  const route={internal:sector.internal,neighbor:joints[j],a,width,port,sections:[]}
   routes.push(route)
   // Sample the same smooth cross-section for both curbs and the carriageway.
   const section=(t,w)=>{
@@ -149,7 +159,17 @@ function borough(ctx){
    if(band==='street')d=role==='shop'?.352:.306+roll(salt+1)*.032
    if(band==='estate')d=hazard?.51:.524+roll(salt+1)*.023
    if(band==='work')d=sectors[j].gate?.518:.544
-   if(band==='street'&&sectors[j].gate&&role==='home')d=.342
+   if(band==='street'){
+    // The two sides of a wedge face different avenues.
+    const frontage=sectors[(j+(slot.endsWith('/1')?1:0))%N]
+    if(role==='home'&&frontage.gate)d=.342
+    if(role==='home'&&frontage.green)d=.304+roll(salt+1)*.012
+    // Keep the doorway and its approach outside the secondary lane.
+    const axis=axes[j]+pi/N
+    const sign=slot.endsWith('/1')?1:-1
+    const clearance=(sectors[j].gate?.014:.008)+.044
+    a=axis+sign*Math.max(Math.abs(a-axis),Math.atan2(clearance,d-.031))
+   }
   }
   const center=place(a,d),u=V(-Math.sin(a)*side,Math.cos(a)*side),v=V(Math.cos(a)*side,Math.sin(a)*side)
   const w=keep?.068:band==='court'?.029:.032+roll(salt+2)*.007
@@ -206,7 +226,7 @@ function borough(ctx){
   for(const house of plots)if(Realm.blocked(house,house.coords(x,y),margin))return true
   return false
  }
- const network=streetNetwork(street,links,radii,walls)
+ const network=streetNetwork(street,links,radii,walls,paved,routes)
  return {plots,locals,z,axes,walls,routes,profile,city,network,street,sectors,plazas}
 }
 
@@ -227,7 +247,7 @@ function localClimate(src,b,z,slope=0,aspect=0){
 
 // Build a sparse road graph once per loaded district. Destination spurs are
 // visibility checked so shortcuts cannot pass through a neighbouring house.
-function streetNetwork(street,links,radii,walls){
+function streetNetwork(street,links,radii,walls,paved,routes){
  const nodes=[],edges=[]
  const join=(i,j)=>{
   const d=nodes[i].distanceTo(nodes[j])
@@ -236,19 +256,38 @@ function streetNetwork(street,links,radii,walls){
  const headings=[...links].sort((a,b)=>a-b)
  const at=[]
  for(const r of radii){
-  const first=nodes.length,stops=[]
-  headings.forEach((a,i)=>{
-   stops.push(nodes.length)
-   const delta=(headings[i+1]??headings[0]+2*pi)-a
-   const steps=Math.ceil(delta*r/.046)
-   for(let k=0;k<steps;k++){
-    nodes.push(street(a+k*delta/steps,r).setZ(0));edges.push([])
-    if(nodes.length>first+1)join(nodes.length-2,nodes.length-1)
-   }
+  const stops=headings.map(a=>{
+   edges.push([])
+   return nodes.push(street(a,r).setZ(0))-1
   })
-  join(first,nodes.length-1)
+  headings.forEach((a,i)=>{
+   const delta=(headings[i+1]??headings[0]+2*pi)-a
+   if(!paved(a+delta/2,r))return
+   const steps=Math.ceil(delta*r/.046)
+   let prev=stops[i]
+   for(let k=1;k<steps;k++){
+    const next=nodes.push(street(a+k*delta/steps,r).setZ(0))-1
+    edges.push([])
+    join(prev,next)
+    prev=next
+   }
+   join(prev,stops[(i+1)%stops.length])
+  })
   if(at.length)stops.forEach((n,i)=>join(n,at.at(-1)[i]))
   at.push(stops)
+ }
+ // Use the actual paved centreline, including the shared boundary point.
+ const exits=new Map()
+ for(const route of routes){
+  if(!route.sections.length)continue
+  let prev=at.at(-1)[headings.indexOf(route.a)]
+  for(const [left,right] of route.sections){
+   const next=nodes.push(left.clone().lerp(right,.5).setZ(0))-1
+   edges.push([])
+   join(prev,next)
+   prev=next
+  }
+  exits.set(route.neighbor,nodes[prev])
  }
  function clear(a,b){
   const steps=Math.ceil(a.distanceTo(b)/.005)
@@ -275,10 +314,11 @@ function streetNetwork(street,links,radii,walls){
     costs.set(n,cost);prev[n]=i;open.add(n)
    }
   }
+  if(!costs.has(goal))return []
   const result=[b]
   for(let i=goal;i!=null;i=prev[i])result.push(nodes[i])
   result.push(a)
   return result.reverse()
  }
- return {path,nodes}
+ return {path,nodes,exits}
 }
