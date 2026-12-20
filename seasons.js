@@ -13,6 +13,7 @@ const Seasons=(()=>{
  const festivals=['萌芽节','长昼集市','丰收祭','霜灯夜']
  function create(story,seed){
   const s=story.sim??={version:1,minutes:480,inventory:{seed:4,bulb:2},farms:{},gifts:{},harvest:{},market:{},events:{},equipped:null,queue:[]}
+  let league
   function calendar(day=Math.floor(s.minutes/1440)){
    const season=Math.floor(day/14)%4,date=day%14+1
    const wet=hash32(seed^Math.imul(day+1,92821))%100<[34,19,31,43][season]
@@ -52,6 +53,7 @@ const Seasons=(()=>{
      if(farm.sheep&&farm.fed===day)farm.wool++
     }
     s.market={};s.harvest={}
+    league?.dawn(day+1)
    }
    for(const job of [...s.queue])if(job.end<=s.minutes&&change({},{[job.id]:1}))s.queue.splice(s.queue.indexOf(job),1)
   }
@@ -74,13 +76,16 @@ const Seasons=(()=>{
   function price(tile,id,buy){
    const {season,festival}=calendar()
    const demand=clamp((s.market[tile+'/'+id]||0)*.06,-.35,.35)
-   const base=prices[id]*(.9+hash32(seed^tile^season^id.length)%24/100+demand)
+   const base=prices[id]*(league?.factor(tile,id)??1)*(.9+hash32(seed^tile^season^id.length)%24/100+demand)
    return Math.max(1,Math.round(base*(buy?1:festival?.9:.67)))
   }
   function trade(tile,id,buy){
    if(!calendar().open||!Object.hasOwn(prices,id))return false
    const coin={gold:price(tile,id,buy)},item={[id]:1}
+   if(league&&!league.transact(tile,id,buy,coin.gold))return false
    if(!change(buy?coin:item,buy?item:coin))return false
+   const ledger=league?.towns.get(tile)?.data
+   if(ledger){ledger.stock[id]+=buy?-1:1;ledger.fund+=buy?coin.gold:-coin.gold}
    const key=tile+'/'+id
    s.market[key]=(s.market[key]||0)+(buy?1:-1)
    return true
@@ -151,7 +156,7 @@ const Seasons=(()=>{
    const angle=patrol?n.a+phase*pi/120:a+delta*part+.045*((n.id%5)-2)
    return {angle,walk:patrol||Math.abs(delta)>.001,reverse:!patrol&&delta<0,label:patrol?'巡逻':label,hour}
   }
-  return {s,calendar,count,change,advance,store,work,trade,price,gift,gather,settle,tend,schedule}
+  return {get league(){return league},set league(value){league=value},s,calendar,count,change,advance,store,work,trade,price,gift,gather,settle,tend,schedule}
  }
  return {create,names,prices,crops,recipes}
 })()

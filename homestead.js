@@ -70,7 +70,7 @@ function journeyMenus(sim,story,ui){
   text('strong','旅程手册　／　'+tab)
   text('small',day.title+'　·　金铢 '+story.gold+'　体力 '+Math.floor(story.energy))
   const nav=document.createElement('div');nav.className='journalNav';panel.append(nav)
-  for(const title of ['行囊','制作','田园','见闻']){
+  for(const title of ['行囊','制作','田园','商路','居民','模型','见闻']){
    const b=document.createElement('button');b.textContent=title;b.disabled=tab===title
    b.onclick=()=>open(title);nav.append(b)
   }
@@ -89,7 +89,19 @@ function journeyMenus(sim,story,ui){
    text('small','等待会推进制作和商店营业时间。过夜结算作物和牲畜。')
    act('等一小时',()=>{sim.advance(60);return true})
    act('休息到明早',()=>{sim.advance(1440-sim.s.minutes%1440+480);story.energy=100;return true},'新的一天开始了。')
-  }else if(tab==='制作'){
+  }else if(tab==='商路')marketPage(sim,tile,text,act)
+  else if(tab==='居民'){
+   if(!terrain.town)text('p','这里没有常住居民。')
+   else{
+    text('small','街区　'+terrain.town.sectors.map(x=>x.zone).join(' · '))
+    for(const n of terrain.town.locals){
+     const r=sim.league.resident(n.key),state=routine(n,terrain.town,sim)
+     text('p',n.name+' · '+n.job+'　'+state.label+'　'+state.location)
+     text('small','住所 '+state.home.name+'　工作地 '+state.work.name+'　精力 '+r.energy+'　饥饿 '+r.hunger+'　积蓄 '+r.coins)
+    }
+   }
+  }else if(tab==='模型')modelLibrary.menu(panel,text,()=>open(tab))
+  else if(tab==='制作'){
    text('small','最多同时制作三件。镰刀提高收成，月纹符降低奔跑消耗。')
    for(const [id,r] of Object.entries(recipes)){
     const cost=Object.entries(r.input).map(([k,n])=>names[k]+' × '+n).join('、')

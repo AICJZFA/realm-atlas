@@ -14,34 +14,65 @@ const Realm = (()=>{
    fixture('shelf',.432,-.03,.115,.36),
    fixture('talk',0,.282,.37,.09)
   ]
-  const loft=spec.keep?{x0:spec.w*.52,x1:spec.w,y0:b*.56,y1:-b*.34,top:.019}:null
-  if(loft)Object.assign(fixtures[2],{x:.374,y:.38,w:.07,d:.08})
+  const floors=spec.keep?3:spec.h>=.05?2:1
+  const loft=floors>1?{x0:spec.w*.52,x1:spec.w,y0:b*.56,y1:-b*.34,top:.022}:null
+  const rooms=Array.from({length:floors},(_,i)=>i?{
+   name:i===2?'观星阁':shop?'工坊仓库':spec.keep?'议事厅':'客房',
+   fixtures:[fixture('chest',-.14,.28,.14,.10),fixture(i===2||shop?'alchemy':'bed',.14,.08,.13,.25),fixture('shelf',.374,.38,.07,.08)]
+  }:{name:'门厅',fixtures})
+  rooms.forEach((room,i)=>{if(i)for(const f of room.fixtures)f.key=key+'/level/'+i+'/'+f.action})
+  if(loft){
+   // Keep the legacy loft bookcase ID when upgrading a one-room save.
+   Object.assign(fixtures[2],{x:.374,y:.38,w:.07,d:.08})
+   rooms[1].fixtures[2]=fixtures[2]
+  }
   const host={kind:'npc',key:key+'/host',name:spec.name.split(' · ')[0]+'主人',
    job:spec.keep?'管家':shop?'商旅':'店主',id:1000+index,x:-.105,y:.372}
   const anchors={hinge:p(-entrance.half,b,0),threshold:p(0,b,0),floor:p(0,0,.001)}
   for(const f of [...fixtures,host])anchors[f.action||'host']=p(f.x*1.92*spec.w,-f.y*1.94*b,.001+(loft&&f.action==='shelf'?loft.top:0))
-  return {...spec,key,anchors,loft,kind:'house',shop,entrance,fixtures,host,door:p(0,b+.022,.003),open:false,angle:0}
+  return {...spec,key,anchors,loft,rooms,floors,level:0,kind:'house',shop,entrance,fixtures,host,door:p(0,b+.022,.003),open:false,angle:0}
  }
  function roomPoint(h,q){return {x:q.x/(1.92*h.w),y:-q.y/(1.94*h.b)}}
+ // Odd flights occupy the west side. Commit a new floor only at a landing.
+ function stairs(h,q){
+  const l=h.loft
+  if(!l||Math.abs(q.x)<l.x0||Math.abs(q.x)>h.w||Math.abs(q.y)>h.b)return null
+  const flight=q.x>0?0:1
+  if(flight+1>=h.floors||h.level<flight||h.level>flight+1)return null
+  return {flight,t:Math.max(0,Math.min(1,(l.y0-q.y)/(l.y0-l.y1)))}
+ }
+ function step(h,q){
+  const a=stairs(h,q)
+  if(a&&(a.t===0||a.t===1))h.level=a.flight+a.t
+ }
+ function elevation(h,q){
+  const a=stairs(h,q)
+  return h.loft?(a?a.flight+a.t:h.level)*h.loft.top:0
+ }
  function blocked(h,q,m){
   const X=Math.abs(q.x),{w,b,entrance:e}=h
   if(X>w+m||Math.abs(q.y)>b+m)return false
   if(X>=w-m||q.y<=-b+m)return true
-  if(q.y>=b-m&&(X>e.half-m||h.angle<e.clear))return true
+  if(q.y>=b-m&&(h.level||X>e.half-m||h.angle<e.clear))return true
   if(m<=.001)return false
   const {x,y}=roomPoint(h,q)
-  if(h.loft&&q.y<h.loft.y0){
-   if(Math.abs(q.x-h.loft.x0)<m+.001)return true
-   if(q.x>h.loft.x0)return q.y<-.94*b||Math.abs(x-.374)<.05&&y>.32
+  if(h.loft){
+   const l=h.loft,flight=q.x>0?0:1
+   if(flight+1<h.floors&&(h.level===flight||h.level===flight+1)){
+    if(Math.abs(X-l.x0)<m+.001&&(h.level===flight?q.y<l.y0:q.y>l.y1))return true
+    if(X>l.x0&&q.y<l.y0&&q.y>l.y1)return false
+   }
   }
-  return y>.36||h.fixtures.some(f=>Math.abs(x-f.x)<f.w/2+m/(1.92*w)&&Math.abs(y-f.y)<f.d/2+m/(1.94*b))
+  return (!h.level&&y>.36)||h.rooms[h.level].fixtures.some(f=>Math.abs(x-f.x)<f.w/2+m/(1.92*w)&&Math.abs(y-f.y)<f.d/2+m/(1.94*b))
  }
  function target(h,q){
   const {x,y}=roomPoint(h,q)
-  if(h.loft&&q.x>h.loft.x0&&q.y<h.loft.y0)return q.y<=h.loft.y1?h.fixtures[2]:null
+  if(!h.level&&h.loft&&q.x>h.loft.x0&&q.y<h.loft.y0)return q.y<=h.loft.y1?h.fixtures[2]:null
+  const stair=stairs(h,q)
+  if(stair&&stair.t>0&&stair.t<1)return null
   if(y<-.25&&Math.abs(x)<.125)return null
   let best=.31,result=null
-  for(const f of h.fixtures){
+  for(const f of h.rooms[h.level].fixtures){
    const distance=Math.hypot(Math.max(0,Math.abs(x-f.x)-f.w/2),Math.max(0,Math.abs(y-f.y)-f.d/2))
    if(distance<best){best=distance;result=f}
   }
@@ -90,5 +121,5 @@ const Realm = (()=>{
   }
   town.locals.forEach(person)
  }
- return {dwelling,blocked,target,toggle,transfer,labels,decode,encode,restore}
+ return {dwelling,step,elevation,stairs,blocked,target,toggle,transfer,labels,decode,encode,restore}
 })()

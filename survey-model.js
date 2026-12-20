@@ -50,6 +50,7 @@ function surveyScene(src,civil){
   }
  }
  function drop(patch){
+  patch.imports?.removeFromParent()
   for(const obj of patch.meshes){scene.remove(obj);obj.geometry.dispose()}
  }
  const map=travelStream(src.i,civil,{project,drop})
@@ -108,7 +109,7 @@ function surveyScene(src,civil){
   build(shell,box,triangle)
   return mesh(parent,{pos,colors,rawColors})
  }
- const life=realmLife(scene,map,model)
+ const life=realmLife(scene,map,model,hardware)
  const actor=group(scene),body=group(actor),limbs=[]
  actor.scale.setScalar(.083)
  const coat='#267077',dark='#243441',brown='#783f2b',brass='#f4b74e',scarf='#c93d29'
@@ -161,6 +162,10 @@ function surveyScene(src,civil){
  const shadow=group(actor)
  model(shadow,s=>s(0,0,.24,.16,.008,.003,'#493d2a',10,1))
  function pose(p,yaw,step,moving,close){
+  if(hardware){
+   modelLibrary.character(actor,"hero",1,moving,performance.now()/1000)
+   for(const patch of map.patches.values())modelLibrary.buildings(patch,scene)
+  }
   const h=map.at(p.x,p.y)
   raft.visible=!!(h.wet||h.hot)
   shadow.visible=!raft.visible&&!hardware

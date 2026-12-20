@@ -15,9 +15,25 @@ function borough(ctx){
  }
  const lane=(a,b,c,d,col='#c6a16e')=>quad(a,b,c,d,col,roads)
  const tau=pi*2
- for(const d of city?[.205,.425,.65]:[.425]){
+ // Frontage follows the same street centreline used by walkers.
+ const sectors=joints.map((id,j)=>{
+  const [t,,height]=world.tiles[id],slope=Math.abs(height-world.tiles[site.tileId][2])
+  const coast=isWater(t),gate=!!ports?.get(id)
+  const zone=coast?'滨水区':slope>1?'坡地花园':gate?'商贸区':t===FOREST?'林苑':roll(j+573)<.5?'工匠区':'居住区'
+  return {id,gate,coast,slope,zone,depth:coast?-.024:slope>1?-.016:gate?.012:.02*(roll(71+j)-.5)}
+ })
+ const radii=city?[.205,.425,.65]:[.425]
+ const origin=Math.atan2(along(0,.5,1).y,along(0,.5,1).x)
+ function radius(a,d){
+  const k=(((a-origin)/tau%1+1)%1)*N,j=Math.floor(k)%N,t=k-Math.floor(k)
+  const depth=sectors[j].depth*(1-t)+sectors[(j+1)%N].depth*t
+  return d+Math.sin(pi*t)**2*(d===.205?.26:d===.425?.48:1)*(depth+.009*Math.sin(a*3+roll(80)*tau))
+ }
+ const street=(a,d)=>place(a,radius(a,d))
+ const plazas=[],links=[]
+ for(const d of radii){
   for(let j=0;j<72;j++){
-   const p=(k,x)=>place(tau*k/72,d+x).setZ(z+.002)
+   const p=(k,x)=>place(tau*k/72,radius(tau*k/72,d)+x).setZ(z+.002)
    const width=d===.425?(city?.024:.016):.014
    lane(p(j,-width),p(j+1,-width),p(j+1,width),p(j,width),city?'#c4ad8c':'#ccb072')
    for(const s of [-1,1])lane(p(j,width*s),p(j+1,width*s),p(j+1,(width+.003)*s),p(j,(width+.003)*s),'#907655')
@@ -34,6 +50,47 @@ function borough(ctx){
  for(let j=0;j<N;j++){
   const port=ports?.get(joints[j]),mid=along(j,.5,1),a=Math.atan2(mid.y,mid.x)
   axes.push(a)
+  links.push(a)
+  const sector=sectors[j],angle=a+pi/N
+  if(city){
+   // Secondary streets join blocks between gates. Leave steep slopes as gardens.
+   if(sector.slope<=1||sector.gate){
+    links.push(angle)
+    const side=(r,s)=>place(angle,r).add(V(-Math.sin(angle)*s,Math.cos(angle)*s,.002))
+    const w=sector.gate?.014:.008
+    lane(side(.205,-w),side(.205,w),side(radius(angle,.65),w),side(radius(angle,.65),-w),'#cbb28a')
+   }
+   const plaza=street(angle,.425).setZ(z+.003)
+   plazas.push(plaza)
+   const extent=sector.gate?.059:.038
+   const corner=k=>plaza.clone().add(V(Math.cos(k*pi/4)*extent,Math.sin(k*pi/4)*extent,0))
+   for(let k=0;k<8;k++)quad(plaza,corner(k),corner(k+.5),corner(k+1),sector.coast?'#afb5a7':k%2?'#ddc7a0':'#cbb694',roads)
+   if(sector.coast||sector.gate)for(const sign of [-1,1]){
+    const stand=place(angle+sign*.062,.474)
+    for(const x of [-.012,.012])for(const y of [-.009,.009])post(stand.clone().add(V(x,y,0)),.001,0,.022,'#784830')
+    post(stand,.021,.022,.009,sector.coast?'#326574':'#b55833',.006,4)
+    post(stand,.014,0,.009,'#936643',.014,4)
+   }
+   // Allocate the strip beyond the outer road by local frontage and relief.
+   const point=(x,y,h=0)=>place(angle,y).add(V(-Math.sin(angle)*x,Math.cos(angle)*x,h))
+   const strip=(x,X,y,Y,h,c)=>quad(point(x,y,h),point(X,y,h),point(X,Y,h),point(x,Y,h),c)
+   if(sector.coast){
+    for(let k=0;k<24;k++)strip(k*.012-.144,k*.012-.1325,.685,.75,.003,k%2?'#b38a5d':'#ab8156')
+    for(let k=-3;k<=3;k++)post(point(k*.045,.749),.004,0,.017,'#6f4933')
+    strip(-.012,.012,radius(angle,.65),.692,.004,'#b38a5d')
+   }else if(sector.slope>1||sector.zone==='林苑'){
+    for(let k=0;k<3;k++){
+     const y=.689+k*.03
+     strip(-.144,.144,y,y+.028,.002,['#749552','#87964a','#62844e'][k])
+     for(const sign of [-1,1])for(let t=0;t<7;t++)post(point(sign*(.02+t*.018),y+.013),.006,0,.008,roll(k*7+t)<.5?'#d6aa55':'#98576b',.009)
+    }
+   }else if(sector.gate){
+    strip(-.117,.117,.69,.756,.002,'#b9a383')
+    for(let k=0;k<8;k++)post(point((k-3.5)*.024,.729),.015,0,.019,'#916243',.014,4)
+   }else{
+    for(let k=0;k<8;k++)strip(k*.03-.12,k*.03-.094,.692,.747,.002,k%2?'#b18a42':'#d9b354')
+   }
+  }
   for(const s of [-1,1]){
    const light=place(a+s*.13,.47)
    post(light,.003,-.006,.039,'#51382a')
@@ -91,20 +148,30 @@ function borough(ctx){
    a+=(roll(salt)-.5)*(band==='street'?.052:.025)
    if(band==='street')d=role==='shop'?.352:.306+roll(salt+1)*.032
    if(band==='estate')d=hazard?.51:.524+roll(salt+1)*.023
+   if(band==='work')d=sectors[j].gate?.518:.544
+   if(band==='street'&&sectors[j].gate&&role==='home')d=.342
   }
   const center=place(a,d),u=V(-Math.sin(a)*side,Math.cos(a)*side),v=V(Math.cos(a)*side,Math.sin(a)*side)
   const w=keep?.068:band==='court'?.029:.032+roll(salt+2)*.007
   const b=keep?.054:band==='court'?.025:.031
-  const h=keep?.09:city&&roll(salt+3)>.38?.052:.031
+  const h=keep?.09:city&&(role==='academy'||band==='estate'||roll(salt+3)>.38)?.052:.031
   const p=(x,y,t)=>center.clone().addScaledVector(u,x).addScaledVector(v,y).add(V(0,0,t))
   const coords=(x,y)=>({x:(x-center.x)*u.x+(y-center.y)*u.y,y:(x-center.x)*v.x+(y-center.y)*v.y})
   const plot=Realm.dwelling({tile:site.tileId,index:plots.length,slot,role,name,profile,laneRadius,band,owner,center,a,side,d,keep,coords,w,b,p,h})
+  plot.zone=keep?'行政区':sectors[j].zone
+  if(band==='work'){
+   const craft=({'滨水区':'船具铺','商贸区':'商队货栈','坡地花园':'草药坊','林苑':'木作坊','工匠区':'金工坊','居住区':'纺织坊'})[plot.zone]
+   plot.name=craft+' · '+(j+1)+(Number(slot.split('/')[2])>0?'东':'西')
+   plot.host.name=craft+'掌柜'
+  }
   const color=keep?'#294968':profile==='nordic'?'#445562':profile==='adobe'?'#c8804b':roofColors[Math.floor(roll(salt+4)*roofColors.length)]
   const view={props,roads,quad,post,color}
+  const first=props.pos.length
   plot.applyPose=realmViews.house(plot,view)
   if(typeof plot.applyPose!=='function')plot.applyPose=timberHouse(plot,view)
+  plot.ranges=[first,...(plot.applyPose.doorRange||[first,first]),props.pos.length]
   plots.push(plot)
-  const length=Math.abs(laneRadius-d),path=role==='shop'||keep?.012:.0065
+  const length=Math.abs(radius(a,laneRadius)-d),path=role==='shop'||keep?.012:.0065
   lane(p(-path,b,.001),p(path,b,.001),p(path,length,.001),p(-path,length,.001))
   if(!keep&&band==='street'&&role==='home'){
    for(const sign of [-1,1])for(let k=0;k<6;k++)post(p(sign*(path+.006+k*.004),b+.018,0),.002,0,.006,'#48663c',.003)
@@ -139,7 +206,8 @@ function borough(ctx){
   for(const house of plots)if(Realm.blocked(house,house.coords(x,y),margin))return true
   return false
  }
- return {plots,locals,z,axes,walls,routes,profile,city}
+ const network=streetNetwork(street,links,radii,walls)
+ return {plots,locals,z,axes,walls,routes,profile,city,network,street,sectors,plazas}
 }
 
 // Approximate local climate, in metres and degrees Celsius. Slope is rise/run.
@@ -155,4 +223,62 @@ function localClimate(src,b,z,slope=0,aspect=0){
  const belt=temperature<-5?'冰雪带':temperature<=-3?'高寒带':temperature<3?'林线过渡带':
   moisture<-.5?'干旱带':pine>.8?'针叶林带':pine>.2?'混交林带':temperature>22?'暖林带':'阔叶林带'
  return {altitude,temperature,frost,moisture,pine,forest,vigor,belt,slope}
+}
+
+// Build a sparse road graph once per loaded district. Destination spurs are
+// visibility checked so shortcuts cannot pass through a neighbouring house.
+function streetNetwork(street,links,radii,walls){
+ const nodes=[],edges=[]
+ const join=(i,j)=>{
+  const d=nodes[i].distanceTo(nodes[j])
+  edges[i].push([j,d]);edges[j].push([i,d])
+ }
+ const headings=[...links].sort((a,b)=>a-b)
+ const at=[]
+ for(const r of radii){
+  const first=nodes.length,stops=[]
+  headings.forEach((a,i)=>{
+   stops.push(nodes.length)
+   const delta=(headings[i+1]??headings[0]+2*pi)-a
+   const steps=Math.ceil(delta*r/.046)
+   for(let k=0;k<steps;k++){
+    nodes.push(street(a+k*delta/steps,r).setZ(0));edges.push([])
+    if(nodes.length>first+1)join(nodes.length-2,nodes.length-1)
+   }
+  })
+  join(first,nodes.length-1)
+  if(at.length)stops.forEach((n,i)=>join(n,at.at(-1)[i]))
+  at.push(stops)
+ }
+ function clear(a,b){
+  const steps=Math.ceil(a.distanceTo(b)/.005)
+  for(let k=1;k<steps;k++)if(walls(a.x+(b.x-a.x)*k/steps,a.y+(b.y-a.y)*k/steps))return false
+  return true
+ }
+ function nearest(q){
+  return nodes.map((p,i)=>[i,p.distanceToSquared(q)]).sort((a,b)=>a[1]-b[1]).find(([i])=>clear(q,nodes[i]))?.[0]
+ }
+ function path(start,end){
+  const a=start.clone().setZ(0),b=end.clone().setZ(0)
+  if(a.distanceTo(b)<.13&&clear(a,b))return [a,b]
+  const source=nearest(a),goal=nearest(b)
+  if(source==null||goal==null)return []
+  const costs=new Map([[source,0]]),prev=[],open=new Set([source])
+  while(open.size){
+   let i
+   for(const k of open)if(i==null||costs.get(k)<costs.get(i))i=k
+   if(i===goal)break
+   open.delete(i)
+   for(const [n,w] of edges[i]){
+    const cost=costs.get(i)+w
+    if(cost>=(costs.get(n)??Infinity))continue
+    costs.set(n,cost);prev[n]=i;open.add(n)
+   }
+  }
+  const result=[b]
+  for(let i=goal;i!=null;i=prev[i])result.push(nodes[i])
+  result.push(a)
+  return result.reverse()
+ }
+ return {path,nodes}
 }

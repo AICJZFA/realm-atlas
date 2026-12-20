@@ -273,6 +273,13 @@ function travelStream(id,civil,view){
   const hit=find(x,y)
   if(!hit)return
   const {patch,local:q}=hit,t=patch.terrain,g=t.footing(q.x,q.y)
+  if(t.town)for(const h of t.town.plots){
+   if(!h.loft)continue
+   const l=h.coords(q.x,q.y)
+   if(Math.abs(l.x)<=h.w&&Math.abs(l.y)<=h.b){
+    g.z=t.town.z+.001+Realm.elevation(h,l);break
+   }
+  }
   const roof=g.road&&arch(t,q.x,q.y)?null:t.roofs.sample(q.x,q.y)
   const alt=z=>(z+patch.source.baseZ)*walkScale
   return {...g,z:alt(g.z),roof:roof?alt(roof.z):-Infinity,id:patch.id,local:q}

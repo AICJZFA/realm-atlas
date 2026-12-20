@@ -110,20 +110,9 @@ const survey=(()=>{
    const patch=local.map.current,town=patch.terrain.town,frame=patch.frame
    const q=frame.toLocal(p.x,p.y),end=frame.toLocal(item.pos.x,item.pos.y)
    if(!end)return
-   let a=Math.atan2(q.y,q.x),d=q.length(),b=Math.atan2(end.y,end.x)
-   const ring=item.kind==='npc'?item.d:item.laneRadius
-   const add=(a,d)=>route.push(frame.toWorld(Math.cos(a)*d,Math.sin(a)*d))
-   const arc=(to,r)=>{
-    const delta=Math.atan2(Math.sin(to-a),Math.cos(to-a)),count=Math.ceil(Math.abs(delta)/.085)
-    for(let k=1;k<=count;k++)add(a+delta*k/count,r)
-    a=to
-   }
-   const nearest=town.city?[.205,.425,.65].reduce((r,x)=>Math.abs(x-d)<Math.abs(r-d)?x:r):.425
-   const avenue=town.axes.reduce((x,y)=>Math.cos(y-a)>Math.cos(x-a)?y:x)
-   add(a,nearest)
-   if(nearest!==ring){arc(avenue,nearest);add(a,ring)}
-   arc(b,ring)
-   route.push(item.pos.clone().setZ(0))
+   const path=town.network.path(q,end)
+   if(!path.length)return
+   route=path.slice(1).map(v=>frame.toWorld(v.x,v.y).setZ(0))
    go=route.shift();destination=life.target=item;start()
   }
  }
@@ -374,11 +363,11 @@ const survey=(()=>{
   }
   cloud.style.opacity=smooth(1-Math.abs(timeline-.32)/.095)
   if(!dir){
-   $('#surveyMode').textContent=local.life.inside?'室内':zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':'人物视角'
+   $('#surveyMode').textContent=local.life.inside?(local.life.inside.floors>1?(local.life.inside.level+1)+' 层 · '+local.life.inside.rooms[local.life.inside.level].name:'室内'):zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':'人物视角'
    const source=local.map.current.source
    const hit=local.map.at(p.x,p.y),currentHeight=hit.z/walkScale-source.baseZ
    const climate=local.map.current.terrain.climateAt(hit.local.x,hit.local.y,currentHeight)
-   $('#surveyLocation').textContent=Math.round(climate.altitude)+' 米 · '+Math.round(climate.temperature)+' °C · '+climate.belt+'　/　'+fmt(geo(source.c.axis))
+   $('#surveyLocation').textContent=local.life.inside?.loft?local.life.inside.zone+'　/　'+(local.life.inside.level===0?'右侧上楼':local.life.inside.level===2?'左侧下楼':local.life.inside.floors===3?'左上 · 右下':'右侧下楼'):Math.round(climate.altitude)+' 米 · '+Math.round(climate.temperature)+' °C · '+climate.belt+'　/　'+fmt(geo(source.c.axis))
    $('#surveyView').textContent=goal>.52?'回到人物':'俯视全图'
   }
   if(dir||local.life.busy||local.map.pending||go||moving||keys.size||zoom!==goal)tid=requestAnimationFrame(animate)

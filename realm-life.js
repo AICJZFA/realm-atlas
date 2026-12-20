@@ -1,6 +1,6 @@
 'use strict'
 const journeys=new WeakMap()
-function realmLife(scene,map,model){
+function realmLife(scene,map,model,hardware){
  const labels=$('#realmLabels'),prompt=$('#interact'),panel=$('#encounter')
  const suffix=[world.name,world.frequency,world.terrainSeed].join('/')+(world.generator===1?'/RA1':'')
  const saveKey='atlas-journey-2/'+suffix
@@ -11,6 +11,7 @@ function realmLife(scene,map,model){
  }
  const story=journeys.get(world)
  const sim=Seasons.create(story,world.terrainSeed),farms=farmViews(scene,map,model)
+ sim.league=tradeLeague(sim,society().byId,cells,world.tiles,map.current.source.plan)
  let player,saveTimer=0,day=-1
  const clock=$('#journeyClock')
  function persist(){
@@ -42,21 +43,23 @@ function realmLife(scene,map,model){
   if(Realm.toggle(h,story))persist()
  }
  function hinge(h,dt){
-  const target=h.open?pi*.5:0
+  const target=h.open||h.occupiedDoor||h.inDoorway&&h.angle>=h.entrance.clear?pi*.5:0
   if(h.angle===target&&h.frame===patch.frame)return
   h.frame=patch.frame
   h.angle+=clamp(target-h.angle,-dt*4,dt*4)
   h.applyPose(patch,h)
  }
  function interior(h){
-  if(loaded===h)return
+  if(loaded===h&&(!h||h.shownLevel===h.level))return
   loaded=h;clear(room)
   if(!h)return
+  h.shownLevel=h.level
   ;({host,lid}=furnish(h))
   const center=point(h.center),right=point(h.p(h.w,0,0)).sub(center).setZ(0)
   const back=point(h.p(0,-h.b,0)).sub(center).setZ(0)
   room.matrixAutoUpdate=false
   room.matrix.makeBasis(right.multiplyScalar(1.92),back.multiplyScalar(1.94),V(0,0,.6))
+  center.z+=(h.level*(h.loft?.top||0))*walkScale
   room.matrix.setPosition(center);room.matrixWorldNeedsUpdate=true
  }
  function close(){panel.hidden=true;active=null;persist()}
@@ -70,7 +73,7 @@ function realmLife(scene,map,model){
  })
  function inspect(kind,msg){
   active=kind;panel.hidden=false;panel.replaceChildren()
-  const key=inside?.key+'/chest'
+  const key=inside?.rooms[inside.level].fixtures[0].key
   const chest=story.chests.get(key)||{bread:1,herbs:1}
   text('strong',Realm.labels[kind]+(inside?'　／　'+inside.name:''))
   text('small','金铢 '+story.gold+'　面包 '+story.bread+'　月草 '+story.herbs+'　体力 '+Math.round(story.energy))
@@ -111,6 +114,11 @@ function realmLife(scene,map,model){
   text('p',msg||lines[n.job])
   if(story.task)text('small','委托　为 '+story.task.name+' 送去一束月草')
   if(trust>=3)text('p','老朋友，欢迎回来。'+(story.cleared.has(key)?'上次的月草帮了我大忙。':'每季第七日，城里有节庆赠礼。'))
+  if(n.key.includes('/citizen/')){
+   const r=sim.league.resident(n.key)
+   text('small','精力 '+r.energy+'　饥饿 '+r.hunger+'　工作 '+r.shifts+' 日')
+   if(story.bread&&r.hunger)option('分享面包',()=>{if(sim.change({bread:1})){r.hunger=Math.max(0,r.hunger-45);story.trust.set(key,trust+1)}talk(n,'谢谢你，正好有点饿。')})
+  }
   if(!trust)option('自我介绍',()=>{story.trust.set(key,1);talk(n,'很高兴认识你，旅人。我会记住你的名字。')})
   option('打听消息',()=>talk(n,'沿环路找商旅可以买到月草。俯视地图时，点选屋名可以走到门前。'))
   const date=sim.calendar()
@@ -120,7 +128,7 @@ function realmLife(scene,map,model){
   }
   if(['商旅','炼金师','店主'].includes(n.job)){
    if(date.open){
-    for(const id of ['herbs','seed','bulb','bread']){
+    for(const id of Object.keys(Seasons.prices).filter(id=>sim.league.towns.get(patch.id)?.data.stock[id]!==0)){
      const price=sim.price(patch.id,id,true)
      option('买'+Seasons.names[id]+' · '+price+' 金铢',()=>talk(n,sim.trade(patch.id,id,true)?'收好你的货物。':'金铢不足或行囊已满。'))
     }
@@ -157,38 +165,44 @@ function realmLife(scene,map,model){
   const q=town&&patch.frame.toLocal(p.x,p.y)
   if(town)for(const n of items){
    if(n.kind==='house'){
-    hinge(n,dt);n.pos.copy(point(n.door))
+    hinge(n,dt);n.occupiedDoor=false;n.pos.copy(point(n.door))
     const l=n.coords(q.x,q.y)
     n.inDoorway=Math.abs(l.x)<n.entrance.half+.003&&Math.abs(l.y-n.b)<.005
-    if(Math.abs(l.x)<n.w&&Math.abs(l.y)<n.b)entered=n
+    if(Math.abs(l.x)<n.w&&Math.abs(l.y)<n.b){entered=n;Realm.step(n,l)}
     if(!closest||n.center.distanceToSquared(q)<closest.center.distanceToSquared(q))closest=n
     continue
    }
    if(n===active||n===api.target)continue
-   const {angle:a,walk,reverse,label}=sim.schedule(n,town)
-   n.activity=label
-   const waypoint=V(Math.cos(a)*n.d,Math.sin(a)*n.d)
-   n.pos.copy(point(waypoint));n.face(a+(reverse?pi:0))
-   n.animate(walk,elapsed)
+   const action=routine(n,town,sim)
+   n.activity=action.label+' · '+action.location
+   n.house=action.house
+   if(action.door)action.door.occupiedDoor=true
+   n.actor.visible=!n.house||!n.house.level
+   n.pos.copy(point(action.pos));n.face(action.angle)
+   n.animate(action.walk,elapsed)
+   if(hardware)modelLibrary.character(n.actor,'citizen',.088,action.walk,elapsed)
   }
+  if(inside?.shell)inside.shell.visible=true
+  if(entered?.shell)entered.shell.visible=false
   interior(entered||closest)
   if(inside!==entered){inside=entered;api.roomChanged(inside)}
   let best=Infinity
   for(const n of items){
-   if(n.kind==='npc'&&inside)continue
-   if(n.kind==='house'&&inside&&n!==inside)continue
+   if(n.kind==='npc'&&(inside!==n.house||inside?.level))continue
+   if(n.kind==='house'&&inside&&(n!==inside||inside.level))continue
    const l=n.kind==='npc'?null:n.coords(q.x,q.y)
    const d=n.kind==='npc'?Math.hypot(p.x-n.pos.x,p.y-n.pos.y)/walkScale:Math.hypot(l.x,l.y-n.b)
    if(d<Math.min(best,n.entrance?.reach??.046)&&(!l||Math.abs(l.x)<.032)){best=d;near=n}
   }
   if(inside){
    const f=Realm.target(inside,inside.coords(q.x,q.y))
-   if(f)near=f.action==='talk'?host:f
+   if(f&&!(near?.kind==='npc'&&best<.012&&f.action==='talk'))near=f.action==='talk'?host:f
   }
   if(!inside&&!near&&sim.s.farms[patch.id]){
    const f=sim.s.farms[patch.id],pos=patch.frame.toLocal(p.x,p.y)
    if(Math.hypot(pos.x-f.x,pos.y-f.y)<.05)near={object:'农场',action:'farm'}
   }
+  if(hardware&&host)modelLibrary.character(host.actor,'citizen',.088,false,elapsed)
   if(lid)lid(active==='chest',dt)
   prompt.hidden=!!active||!near
   if(!prompt.hidden)prompt.textContent=near.object?'E　使用 · '+near.object:near.inDoorway&&near.open?'请先走过门槛':'E　'+(near.kind==='npc'?'交谈 · ':near.open?'关门 · ':'开门 · ')+near.name
@@ -201,7 +215,7 @@ function realmLife(scene,map,model){
   for(const n of [...items].sort((a,b)=>priority(a)-priority(b))){
    const u=n.pos.clone().project(cam)
    const x=(1+u.x)*innerWidth/2,y=(1-u.y)*innerHeight/2-(n.index===0?36:0)
-   const hide=x<50||y<90||x>innerWidth-125||y>innerHeight-95||used.some(q=>Math.abs(q.x-x)<104&&Math.abs(q.y-y)<26)
+   const hide=!!n.house||x<50||y<90||x>innerWidth-125||y>innerHeight-95||used.some(q=>Math.abs(q.x-x)<104&&Math.abs(q.y-y)<26)
    n.label.hidden=hide
    if(!hide){used.push({x,y});n.label.style.left=x+'px';n.label.style.top=y+'px'}
   }

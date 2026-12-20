@@ -42,19 +42,6 @@ function timberHouse({p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,h
   for(const x of [-.012,.012])panel(x-.001,x+.001,0,.024,timber,b+.001)
   panel(-.013,.013,height,.025,timber,b+.001)
   quad(p(-w,-b,.001),p(w,-b,.001),p(w,b,.001),p(-w,b,.001),'#906446',roads)
-  if(loft){
-   const {x0,x1,y0,y1,top}=loft
-   const walk=(x,y)=>p(x,y,.001+top*clamp((y0-y)/(y0-y1),0,1))
-   for(let k=0;k<12;k++){
-    const y=y0+(y1-y0)*k/12,Y=y0+(y1-y0)*(k+1)/12
-    quad(walk(x0,y),walk(x1,y),walk(x1,Y),walk(x0,Y),k%2?'#986137':'#704127',roads)
-    post(walk(x0,y),.001,0,.006,timber)
-   }
-   quad(walk(x0,y1),walk(x1,y1),walk(x1,-b),walk(x0,-b),'#956641',roads)
-   quad(walk(x0,y0),walk(x0,-b),p(x0,-b,.001),p(x0,y0,.001),timber)
-   post(walk(x0+.009,-b+.009),.004,0,.006,'#bf893e')
-   post(walk(x0+.009,-b+.009),.003,.006,.006,'#8fd8ed',0)
-  }
   const start=props.pos.length
   panel(-gap,gap,0,height,timber,b)
   panel(-.009,.009,.001,.021,'#905135',b+.0005)
@@ -84,7 +71,8 @@ function timberHouse({p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,h
     props.emit(q(k,h+.114,.004),q(k+1,h+.114,.004),q(k,h+.132,0),'#f3b73c')
    }
   }
-  return function applyPose(patch,h){
+  function applyPose(patch,h){
+  if(h.leaf)return h.leaf(h.angle)
   const attr=patch.meshes[1].geometry.attributes.position,raw=patch.terrain.props.pos
   for(let j=start;j<end;j+=3){
    const l=h.coords(raw[j],raw[j+1]),x=l.x+h.entrance.half,y=l.y-h.b
@@ -94,6 +82,8 @@ function timberHouse({p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,h
   }
   attr.needsUpdate=true
  }
+ applyPose.doorRange=[start,end]
+ return applyPose
 }
 function realmActors(model,room){
  function person(n,group){
@@ -119,7 +109,26 @@ function realmActors(model,room){
   return {...n,actor,pos:actor.position,face:a=>actor.rotation.z=a,animate:(walk,time)=>legs.forEach((l,j)=>l.rotation.x=walk?Math.sin(time*9+j*pi)*.42:0)}
  }
  function furnish(h){
-  const {shop,fixtures:[chest,work,shelf,desk]}=h
+  const [chest,work,shelf,desk]=h.rooms[h.level].fixtures
+  const shop=work.action==='alchemy'
+  const rise=h.loft?.top*walkScale/.6||0
+  const surface=(box,z)=>{
+   const l=h.loft
+   if(!l)return
+   const width=l.x0/(h.w*1.92)
+   for(let i=0;i<h.floors-1;i++){
+    if(h.level!==i&&h.level!==i+1)continue
+    const base=(i-h.level)*rise,sign=i?-1:1
+    const a=-l.y0/(1.94*h.b),b=-l.y1/(1.94*h.b)
+    const x=sign*(width+.5)/2,w=.5-width
+    for(let k=0;k<16;k++){
+     const y=a+(b-a)*(k+.5)/16
+     box(x,y,w,(b-a)/16+.001,base+rise*(k+1)/16-.014,.014,k%2?'#a37851':'#805331')
+     box(sign*width,y,.008,.009,base+rise*(k+1)/16,.068,'#603d27')
+    }
+    box(x,b+(.5-b)/2,w,.5-b,base+rise,.005,'#b7895b')
+   }
+  }
   let lid
   lid=model(room,(_,box)=>{
    box(0,-.05,.156,.106,0,.015,'#a46e38')
@@ -129,7 +138,17 @@ function realmActors(model,room){
   lid.position.set(chest.x,chest.y+.05,.078)
   model(room,(s,box)=>{
    const b=(x,y,z,w,d,h,col)=>box(x,y,w,d,z,h,col)
-   for(let i=0;i<20;i++)b(0,i*.05-.475,-.015,1,.049,.016,i%2?'#895a40':'#996749')
+   for(let i=0;i<20;i++){
+    const y=i*.05-.475
+    const cut=h.level&&y>-.29&&y<.18
+    const left=cut&&h.level===2?-.27:-.5,right=cut&&h.level===1?.27:.5
+    b((left+right)/2,y,-.015,right-left,.049,.016,i%2?'#895a40':'#996749')
+   }
+   surface(box)
+   if(h.level){
+    b(0,-.49,0,1,.014,.34,'#e6ceac')
+    for(const x of [-.31,0,.31])b(x,-.475,.08,.15,.01,.17,'#6c98ad')
+   }
    b(0,0,.001,.4,.67,.002,'#963e35')
    b(chest.x,chest.y,.001,.15,.1,.007,'#4f301e')
    for(const sign of [-1,1]){
@@ -142,19 +161,21 @@ function realmActors(model,room){
    b(0,.49,0,1,.024,.4,'#e2cd9d')
    for(let i=-2;i<=2;i++)b(i*.23,.467,0,.023,.025,.39,'#58382e')
    b(0,.46,.25,1,.024,.022,'#704332')
-   for(const x of [-.32,.32]){
+   if(!h.loft)for(const x of [-.32,.32]){
     b(x,.451,.108,.126,.018,.134,'#476881')
     for(const a of [-1,0,1])b(x+a*.061,.437,.106,.006,.01,.138,'#704332')
     b(x,.434,.173,.13,.01,.006,'#704332')
     b(x,.348,0,.185,.12,.074,shop?'#633e2c':'#efe0b8')
     for(let k=0;k<4;k++)s(x-.06+k*.04,.34,.012,.012,.074,.034,['#5e9764','#c27345','#717cc0','#b65545'][k])
    }
+   if(desk){
    b(desk.x,desk.y,0,.35,.075,.039,'#683e29')
    b(desk.x,desk.y,.039,.37,.09,.006,'#b17c48')
    b(.086,.28,.045,.077,.05,.004,'#f4da9a')
    for(const x of [-.13,.13]){
     s(x,.28,.009,.009,.045,.032,'#fde8a8')
     s(x,.28,.006,.006,.077,.015,'#ff982f',6,.01)
+   }
    }
    b(0,.439,.138,.099,.012,.109,h.keep?'#993848':'#355a68')
    s(0,.426,.022,.006,.176,.045,'#ffcd62',6,.1)
@@ -170,11 +191,12 @@ function realmActors(model,room){
    if(!h.loft)for(let k=0;k<33;k++)b(shelf.x-.02,shelf.y-.15+k%11*.029,Math.floor(k/11)*.063+.01,.064,.023,.046,['#875441','#466765','#b48549'][k%3])
   })
   if(h.loft)model(room,(_,box)=>{
-   const level=h.loft.top*walkScale/.6
+   const level=h.level?0:rise
    box(shelf.x,shelf.y,.07,.08,level,.1,'#805234')
    for(let i=0;i<5;i++)box(shelf.x-.027+i*.013,shelf.y,.011,.078,level+.1,.04,i%2?'#775156':'#526f71')
   })
   const host=person(h.host,room)
+  host.actor.visible=!h.level
   host.pos.set(h.host.x,h.host.y,0);host.actor.rotation.z=pi;host.actor.scale.setScalar(1.55)
   return {host,lid(open,dt){lid.rotation.x+=clamp((open?-1.72:0)-lid.rotation.x,-dt*6,dt*6)}}
  }
