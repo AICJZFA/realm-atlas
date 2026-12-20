@@ -9,7 +9,7 @@ function seedCode(f,seed,version=1){
 function parseSeed(raw,f){
  const text=raw.trim().normalize('NFC')
  if(!text||text.length>80)throw Error('请输入数字、文字或完整世界码')
- const m=/^RA([01])-(0|6|10|14|18)-([A-Z0-9]{7})$/i.exec(text)
+ const m=/^RA([01])-(0|6|10|14|18|40)-([A-Z0-9]{7})$/i.exec(text)
  let seed,version=1
  if(m){version=+m[1];f=+m[2];seed=parseInt(m[3],36)}
  else if(/^RA\d+-/i.test(text))throw Error('世界码的版本、规格或长度有误')
@@ -21,7 +21,7 @@ function parseSeed(raw,f){
  if(seed>4294967295||!sizes.includes(f))throw Error('数字种子范围为 0 至 4294967295')
  return {seed,f,version,code:seedCode(f,seed,version)}
 }
-function naturalPlanet(f=14,seed=defaultTerrainSeed,version=1){
+function naturalPlanet(f=40,seed=defaultTerrainSeed,version=1){
  const planet=sample(true,f),grid=gridFor(f),n=grid.length
  planet.terrainSeed=seed;planet.name='岚海星'
  if(version)planet.generator=version

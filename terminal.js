@@ -216,7 +216,7 @@ function show(){
  $('#title').textContent=world.name
  $('h1').textContent=tabs[tab]
  $('#mapInfo').textContent='全球总图　//　'+cells.length+' 块 · '+planetAreaKm2(cells.length).toFixed(1)+' km²'
- $('#subtitle').textContent=[flat?(surface==='world'?'全球展开':'半球投影')+'　//　共 '+cells.length+' 块':'轨道总览　//　侦察','每块 10 公顷　//　'+cells.length+' 块 · '+planetAreaKm2(cells.length).toFixed(1)+' km²','领土归属　//　分配','成员归属　//　分配','聚落模型　//　等级 1 – 5'][tab]
+ $('#subtitle').textContent=[flat?(surface==='world'?'全球展开':'半球投影')+'　//　共 '+cells.length+' 块':'轨道总览　//　侦察',(world.frequency===40?'平均每块 100 km²':'每块 10 公顷')+'　//　'+cells.length+' 块 · '+planetAreaKm2(cells.length).toFixed(1)+' km²','领土归属　//　分配','成员归属　//　分配','聚落模型　//　等级 1 – 5'][tab]
  document.querySelectorAll('[data-tab]').forEach((b,i)=>b.classList.toggle('active',i===(tab?1:0)))
  $('#domain').hidden=!tab;$('#civTabs').hidden=tab<2
  for(const b of document.querySelectorAll('[data-sub]')){
@@ -329,6 +329,7 @@ function editTerrain(id){
  const dl=el('dl','');dl.className='tile-facts'
  row(dl,'海拔',altitude(level))
  row(dl,'坐标',fmt(geo(cells[id].axis)))
+ if(world.frequency===40)atlasPanel(id)
  if(t===FOREST)row(dl,'林木',forestDescription(b))
  const settlement=society().byId.get(id)
  if(rankOf(settlement))row(dl,'文明',structures[settlement.model]+' · '+rankOf(settlement)+' 级')
@@ -537,6 +538,9 @@ $('#project').onclick=()=>{
  }catch{}
  modal('星球管理',()=>{
   const {seed:number,version,f}=parseSeed(seed.value,+density.value)
+  if(source.value==='same'&&(f===40)!==(world.frequency===40)){
+   status('跨尺度请新建星球，原地图将保留为备份。');return
+  }
   if(source.value==='same'&&world.sites.length>cellCount(f)){
    status('当前已有 '+world.sites.length+' 条地块资料，请选择能容纳全部资料的地块数量。')
    return
@@ -565,7 +569,7 @@ $('#project').onclick=()=>{
  source.add(new Option('生成 / 导入种子世界','natural'))
  if(backup)source.add(new Option('恢复备份 · '+backup.name,'restore'))
  let density=field('地块数量','','select')
- sizes.forEach(f=>density.add(new Option(cellCount(f)+' 块　'+(f===0?'足球':f===6?'大块':f===10?'中等':f===14?'精细':'超精细'),f)))
+ sizes.forEach(f=>density.add(new Option(cellCount(f)+' 块　'+(f===0?'足球':f===6?'大块':f===10?'中等':f===14?'精细':f===40?'标准冒险 · 100 km² / 块':'超精细'),f)))
  density.value=world.frequency
  const seed=field('世界种子',world.terrainSeed,'text',80)
  seed.id='terrainSeed';seed.autocomplete='off'
@@ -613,8 +617,8 @@ $('#project').onclick=()=>{
   name.value=restore?backup.name:mode==='natural'?'岚海星':mode==='same'?world.name:mode==='empty'?'未命名星球':'晨曦群岛'
   seed.value=restore?backup.terrainSeed:mode==='same'?world.terrainSeed:defaultTerrainSeed
   if(mode==='natural'&&world.generator===1)seed.value=world.terrainSeed
-  if(restore)density.value=backup.frequency
-  else if(source.dataset.last==='restore')density.value=world.frequency
+  for(const option of density.options)option.disabled=mode==='same'&&(+option.value===40)!==(world.frequency===40)
+  density.value=restore?backup.frequency:mode==='natural'||mode==='empty'?40:mode==='demo'?14:world.frequency
   source.dataset.last=mode;preview()
   const submit=form.querySelector('button[type=submit]')
   if(submit)submit.textContent=mode==='natural'?'生成世界':'保存'
@@ -892,4 +896,35 @@ if(Number.isInteger(initialTile)&&cells[initialTile]){
  const forest=findMixedForest()
  const id=forest>=0?forest:world.tiles.findIndex(t=>t[0]===FOREST)
  if(id>=0){switchTo(1);adjustId=id;focusPoint({tileId:id});show()}
+}
+
+function atlasPanel(id){
+ const panel=el('details',''),title=el('summary','',panel)
+ const grid=el('div','',panel),info=el('p','',panel)
+ grid.style.cssText='display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin-top:8px'
+ function display({region,lot}){
+  title.textContent='区域 '+(region+1)+' · 1 km²'
+  grid.replaceChildren()
+  function button(label,fn,span,selected=false){
+   const b=action(label,fn,selected)
+   b.style.cssText='grid-column:span '+span+';min-width:0;padding:6px'
+   grid.append(b)
+   return b
+  }
+  for(const k of [7,8,9,3,4,5,6,0,1,2]){
+   const b=button(String(k+1),()=>display({region,lot:k}),k>=3&&k<7?3:4,k===lot)
+   b.setAttribute('aria-pressed',String(k===lot))
+  }
+  const point=atlasIndex.center(region,lot),owner=closestCell(cells,point),p=geo(point)
+  info.textContent='精细地块 '+(lot+1)+' · 10 公顷 · 中心位于 #'+(owner+1)+' '+terrains[world.tiles[owner][0]]+' · '+p.lat.toFixed(4)+'°, '+p.lon.toFixed(4)+'°'
+  for(const [label,east,north] of [['西',-1,0],['北',0,1],['南',0,-1],['东',1,0]]){
+   button(label,()=>{
+    const e=V(point.z,0,-point.x).normalize(),n=V().crossVectors(point,e)
+    const step=Math.sqrt(4*pi/atlasIndex.total)
+    display(atlasIndex.locate(point.clone().addScaledVector(e,east*step).addScaledVector(n,north*step).normalize()))
+   },3)
+  }
+ }
+ display(atlasIndex.locate(cells[id].axis))
+ el('small','方向按钮移动约 1 公里。此处仅定位，编辑仍作用于原世界格。',panel)
 }

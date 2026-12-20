@@ -1,9 +1,9 @@
 'use strict'
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const pi=Math.PI,deg=pi/180,T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
-const sizes=[0,6,10,14,18],cellCount=f=>f===0?32:10*f*f+2
+const sizes=[0,6,10,14,18,40],cellCount=f=>f===0?32:10*f*f+2
 const parcelM2=100000
-const planetAreaKm2=count=>count*parcelM2/1e6
+const planetAreaKm2=count=>count===cellCount(40)?count*100:count*parcelM2/1e6
 const grids=new Map()
 function direction({lat,lon}){
  const a=lat*deg,b=lon*deg
@@ -55,7 +55,8 @@ function gridFor(f){
  for(let ids of faces)for(let a of ids)for(let b of ids)if(a!==b)grid[a].links.add(b)
  // Use repulsion along the incident edges to keep the tile areas uniform.
  const spacing=Math.sqrt(8*pi/(Math.sqrt(3)*grid.length))
- for(let n=0;n<f*7;n++){
+ const passes=f===40?80:f*7
+ for(let n=0;n<passes;n++){
   const next=grid.map(c=>{
    let result=c.axis.clone()
    for(let id of c.links){
@@ -113,6 +114,7 @@ function oldIndex({lat,lon}){
 }
 function remap(w,f){
  if(w.frequency===f)return w
+ if((w.frequency===40)!==(f===40))throw Error("跨尺度请新建星球")
  const old=w.frequency===undefined?null:gridFor(w.frequency)
  const source=gridFor(f).map(c=>old?closestCell(old,c.axis):oldIndex(geo(c.axis)))
  const next={...w,frequency:f,tiles:source.map(i=>w.tiles[i].slice()),sites:anchorSites(w.sites,gridFor(f),old)}
@@ -122,3 +124,35 @@ function remap(w,f){
  }
  return next
 }
+
+// Equal area on the sphere: longitude times sin(latitude). Round cumulative
+// populations, then derive each band's actual latitude from its population.
+const atlasIndex=(()=>{
+ const total=planetAreaKm2(cellCount(40)),bands=Math.round(Math.sqrt(pi*total)/2)
+ const cut=i=>Math.round(total*(1-Math.cos(pi*i/bands))/2)
+ function band(y){
+  let lo=0,hi=bands
+  while(hi-lo>1){
+   const mid=(lo+hi)>>1
+   if(cut(mid)<=y)lo=mid
+   else hi=mid
+  }
+  return [cut(lo),cut(hi)-cut(lo)]
+ }
+ function locate(point){
+  const y=clamp((point.y+1)/2,0,1)*total,x=(Math.atan2(point.x,point.z)/(2*pi)+.5)%1
+  const [start,width]=band(y),v=(y-start)/width
+  const first=v<.3?0:v<.7?3:7,n=first===3?4:3
+  return {region:start+Math.floor(x*width),lot:first+Math.floor((x*width%1)*n)}
+ }
+ function center(region,lot){
+  if(!Number.isInteger(region)||region<0||region>=total||!Number.isInteger(lot)||lot<0||lot>=10)throw RangeError('无效地块')
+  const [start,width]=band(region)
+  const first=lot<3?0:lot<7?3:7,n=first===3?4:3
+  const y=2*(start+width*(first+n/2)/10)/total-1
+  const lon=2*pi*((region-start+(lot-first+.5)/n)/width-.5)
+  const r=Math.sqrt(1-y*y)
+  return V(r*Math.sin(lon),y,r*Math.cos(lon))
+ }
+ return {locate,center,total}
+})()

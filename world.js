@@ -77,7 +77,7 @@ function validate(w){
  w.sites=anchorSites(w.sites,gridFor(w.frequency))
  return w
 }
-try{world=validate(JSON.parse(localStorage.getItem(key)||localStorage.getItem('atlas-v1')))}catch{world=naturalPlanet()}
+try{world=validate(JSON.parse(localStorage.getItem(key)||localStorage.getItem('atlas-v1')))}catch{world=naturalPlanet(14)}
 let cells=gridFor(world.frequency)
 function save(){try{localStorage.setItem(key,snapshot());$('#saved').textContent='✓  已自动保存'}catch{$('#saved').textContent='请导出备份'}}
 
