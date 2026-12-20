@@ -2,6 +2,7 @@
 <html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>疆域 // 轨道战术终端</title><link rel="icon" href="data:,"><link rel="stylesheet" href="terminal.css?v=eco1"><link rel="stylesheet" href="survey.css?v=city1">
 <link rel="stylesheet" href="mobile.css?v=region1">
+<link rel="stylesheet" href="regional.css?v=1">
 <body>
 <div id="phoneHead"><button id="menu">☰　疆域</button><button id="viewMode">球体</button><button id="undoTap">撤销</button><button id="redoTap">重做</button></div>
 <div id="sheet" hidden><div id="sheetBar"><button id="grip">收起</button><button id="visit">进入地块</button></div></div>
@@ -25,6 +26,12 @@
 </main>
 <footer><strong>SYS</strong> <span id="status"></span><span id="saved"></span><div>疆 域　//　轨 道 观 测 系 统</div></footer>
 <input type="file" accept=".json" hidden><dialog><form></form></dialog>
+<dialog id="regional" aria-label="区域地图">
+ <canvas aria-label="拖动浏览，双击进入所在世界格"></canvas>
+ <div class="regionHead"><button id="regionBack">‹ 星球</button><output></output><button id="regionGrid" aria-pressed="true">网格</button></div>
+ <div class="regionFoot"><small>拖动浏览 · 双击进入所在世界格</small>
+ <div><button id="regionOut" aria-label="缩小">−</button><button id="regionEnter">进入地表</button><button id="regionIn" aria-label="放大">＋</button></div></div>
+</dialog>
 <dialog id="survey" aria-label="地表漫游">
  <div id="stick" aria-label="移动摇杆"><i></i></div><button id="sprint" aria-pressed="false">奔跑</button>
  <div id="surveyStage"></div>
@@ -47,5 +54,5 @@
   <small>WASD 或点地移动　/　Shift 奔跑　/　E 互动　/　B 旅程手册　/　拖动环视　/　滚轮缩放至大地图　/　Esc 返回</small>
  </div>
 </dialog>
-<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=city1"></script><script src="grid.js?v=atlas1"></script><script src="terrain.js"></script><script src="biomes.js?v=walk2"></script><script src="geography.js?v=atlas1"></script><script src="world.js?v=atlas1"></script><script src="civilization.js"></script><script src="projection.js"></script><script src="relief.js?v=realm4"></script><script src="landscapes.js?v=realm4"></script><script src="settlements.js"></script><script src="urban.js?v=region1"></script><script src="modules.js?v=mobile1"></script><script src="civic-editor.js?v=mobile1"></script><script src="spin.js?v=walk2"></script><script src="entities.js?v=city1"></script><script src="realm-views.js?v=city1"></script><script src="kingdom.js?v=front1"></script><script src="seasons.js?v=city1"></script><script src="commerce.js?v=region1"></script><script src="homestead.js?v=city1"></script><script src="realm-life.js?v=region1"></script><script src="travel.js?v=front1"></script><script src="survey-land.js?v=front1"></script><script src="survey-model.js?v=city1"></script><script src="survey.js?v=zoom2"></script><script src="terminal.js?v=atlas1"></script><script src="mobile.js?v=zoom2"></script></body></html>
+<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=city1"></script><script src="grid.js?v=atlas2"></script><script src="terrain.js"></script><script src="biomes.js?v=walk2"></script><script src="geography.js?v=atlas1"></script><script src="world.js?v=atlas1"></script><script src="civilization.js"></script><script src="projection.js"></script><script src="relief.js?v=realm4"></script><script src="landscapes.js?v=realm4"></script><script src="settlements.js"></script><script src="urban.js?v=region1"></script><script src="modules.js?v=mobile1"></script><script src="civic-editor.js?v=mobile1"></script><script src="spin.js?v=atlas2"></script><script src="entities.js?v=city1"></script><script src="realm-views.js?v=city1"></script><script src="kingdom.js?v=front1"></script><script src="seasons.js?v=city1"></script><script src="commerce.js?v=region1"></script><script src="homestead.js?v=city1"></script><script src="realm-life.js?v=region1"></script><script src="travel.js?v=front1"></script><script src="survey-land.js?v=front1"></script><script src="survey-model.js?v=city1"></script><script src="survey.js?v=atlas2"></script><script src="terminal.js?v=atlas2"></script><script src="mobile.js?v=zoom2"></script><script src="regional.js?v=1"></script></body></html>
 

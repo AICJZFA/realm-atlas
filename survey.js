@@ -219,6 +219,7 @@ const survey=(()=>{
    url.searchParams.set('tile',selected+1);history.replaceState(history.state,'',url)
   }
   show()
+  if(overviewReturn&&world.frequency===40)regional.open(selected,undefined,2)
  }
  function leave(){
   if(!box.open||dir<0)return
@@ -466,9 +467,9 @@ const survey=(()=>{
  stage.onpointerup=e=>{
   if(pointer?.id!==e.pointerId)return
   if(!pointer.moved&&!dir&&!local.life.inside){
-   const now=performance.now()
+   const now=e.timeStamp
    if(lastTap&&now-lastTap.time<380&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<26){
-    pointer=null;lastTap=null;stopTravel();leave();return
+    pointer=null;lastTap=null;stopTravel();overviewReturn=false;leave();return
    }
    lastTap={time:now,x:e.clientX,y:e.clientY}
    stopTravel()

@@ -29,3 +29,18 @@ test('legacy maps keep their scale and cannot be stretched',()=>{
  assert.throws(()=>run('remap(world,14)'))
  assert.equal(run('validate(sample(true,14)).tiles.length'),1962)
 })
+test('visible regions cover poles and longitude seam without duplicate IDs',()=>{
+ const index=run('atlasIndex')
+ for(const lat of [-90,-89.5,-20,0,89.9,90]){
+  const ids=new Set(),point=run('direction({lat:'+lat+',lon:180})')
+  index.nearby(point,.02,(id,x,dx,y,dy)=>{
+   assert.ok(!ids.has(id)&&id>=0&&id<index.total)
+   assert.ok(Math.abs(dx*dy*index.total-1)<1e-9)
+   ids.add(id)
+  })
+  assert.ok(ids.has(index.locate(point).region))
+  for(const lon of [-179.8,179.8]){
+   assert.ok(ids.has(index.locate(run('direction({lat:'+lat+',lon:'+lon+'})')).region))
+  }
+ }
+})

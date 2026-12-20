@@ -850,6 +850,7 @@ cv.onlostpointercapture=e=>{if(drag?.id===e.pointerId){let d=drag;drag=null;if(d
 // Browsing and selecting a single tile allow travel. A live brush or
 // placement tool keeps the camera on the map, even at maximum zoom.
 function zoomMap(factor,x,y,u=x,v=y){
+ if($('#regional').open)return regional.zoom(factor)
  if($('#survey').open||dialog.open)return
  spin.pause()
  const travel=!placing&&(!tab||tab===1&&op===5||tab===CIV&&!civBrush)
@@ -858,7 +859,8 @@ function zoomMap(factor,x,y,u=x,v=y){
   const id=globe.pick(x,y)?.i??(point?at(point):undefined)
   if(id!==undefined){
    window.phoneUI?.closePanel()
-   survey.open(id)
+   if(world.frequency===40)regional.open(id)
+   else survey.open(id)
    return
   }
  }
@@ -879,7 +881,7 @@ cv.onwheel=e=>{
  spin.pointer(e)
 }
 onkeydown=e=>{
- if(dialog.open||$('#survey').open||drag)return
+ if(dialog.open||$('#regional').open||$('#survey').open||drag)return
  if(e.key==='Escape')switchTo(0)
  if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key)){e.preventDefault();$(e.key==='y'||e.shiftKey?'#redo':'#undo').click()}
 }
@@ -902,7 +904,9 @@ function atlasPanel(id){
  const panel=el('details',''),title=el('summary','',panel)
  const grid=el('div','',panel),info=el('p','',panel)
  grid.style.cssText='display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin-top:8px'
+ let address
  function display({region,lot}){
+  address={region,lot}
   title.textContent='区域 '+(region+1)+' · 1 km²'
   grid.replaceChildren()
   function button(label,fn,span,selected=false){
@@ -926,5 +930,7 @@ function atlasPanel(id){
   }
  }
  display(atlasIndex.locate(cells[id].axis))
+ const view=action('查看区域图',()=>regional.open(id,atlasIndex.center(address.region,address.lot)))
+ panel.append(view)
  el('small','方向按钮移动约 1 公里。此处仅定位，编辑仍作用于原世界格。',panel)
 }

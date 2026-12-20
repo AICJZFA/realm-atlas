@@ -154,5 +154,20 @@ const atlasIndex=(()=>{
   const r=Math.sqrt(1-y*y)
   return V(r*Math.sin(lon),y,r*Math.cos(lon))
  }
- return {locate,center,total}
+ // Visit only bands and columns intersecting a spherical cap. Longitudes
+ // stay unwrapped until assigning IDs, including across the date line.
+ function nearby(point,radians,visit){
+  const lat=Math.asin(clamp(point.y,-1,1)),x=Math.atan2(point.x,point.z)/(2*pi)+.5
+  const span=Math.abs(lat)+radians>=pi/2?.5:Math.asin(Math.sin(radians)/Math.cos(lat))/(2*pi)
+  const low=(Math.sin(Math.max(-pi/2,lat-radians))+1)*total/2
+  const high=(Math.sin(Math.min(pi/2,lat+radians))+1)*total/2
+  let [start,width]=band(low)
+  while(start<=high&&start<total){
+   const left=Math.floor((x-span)*width),right=Math.min(left+width-1,Math.floor((x+span)*width))
+   for(let j=left;j<=right;j++)visit(start+(j+width)%width,j/width,1/width,start/total,width/total)
+   start+=width
+   if(start<total)width=band(start)[1]
+  }
+ }
+ return {locate,center,total,nearby}
 })()
