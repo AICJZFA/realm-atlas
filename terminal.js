@@ -132,7 +132,7 @@ function drawNumbers(){
 }
 function draw(refreshGlobe=true){
  if($('#survey').open)return
- let d=devicePixelRatio||1
+ let d=Math.min(document.body.classList.contains('phone')?2:Infinity,devicePixelRatio||1)
  cw=cv.clientWidth;ch=cv.clientHeight
  if(cv.width!==Math.round(cw*d)||cv.height!==Math.round(ch*d)){cv.width=Math.round(cw*d);cv.height=Math.round(ch*d)}
  ctx.setTransform(d,0,0,d,cw*d/2,ch*d/2);ctx.clearRect(-cw/2,-ch/2,cw,ch)
@@ -286,7 +286,7 @@ function show(){
  el('div',flat?(tab?'Shift + 拖动地图':'拖动地图')+'　//　右键旋转倾斜　//　滚轮缩放':tab?'右键拖动旋转　//　滚轮缩放':'甩动旋转　//　按下停止　//　滚轮缩放').id='bottom'
  $('#hint').textContent=!tab&&p&&!placing?p.note:hint
  if(document.body.classList.contains('panorama'))hint=tab?hint:'拖动平移　//　右键旋转倾斜　//　滚轮缩放　//　点击地块查看资料'
- status(hint);hover(-1);draw()
+ window.phoneUI?.sync();status(hint);hover(-1);draw()
 }
 function brushSize(parent){
  let label=el('label','范围',parent),input=el('input','',label),out=el('output','',label)
@@ -361,7 +361,15 @@ function moduleEditor(detail){
  const pull=action('↕　单块调海拔',()=>{op=4;turning=false;show()},op===4)
  const choose=action('单块编辑',()=>{op=5;turning=false;show()},op===5)
  tools.prepend(choose,pull)
- if(op===5&&adjustId>=0)editTerrain(adjustId)
+ if(op===5&&adjustId>=0){
+  const id=adjustId,site=society().byId.get(id)
+  editTerrain(id)
+  altitudeControls(detail)
+  el('h3','聚落与归属')
+  settlementFields(id,site,rankOf(site))
+  if($('#civGroup'))el('small','更改阵营将影响该国所有领土。')
+  if(!rankOf(site))detail.append(action('地块资料',()=>editCell(id,world.sites.findIndex(s=>s.tileId===id))))
+ }
  if(op===5&&adjustId<0){
   const id=findMixedForest()
   if(id>=0)detail.append(action('定位混交林',()=>{
@@ -386,7 +394,6 @@ function moduleEditor(detail){
  el('p','').id='block'
  let buttons=el('div','');buttons.className='actions'
  if(selecting()&&adjustId>=0)buttons.append(action('地块详图',()=>survey.open(adjustId),true))
- if(op===5&&adjustId>=0)buttons.append(action('编辑文明地块',()=>enterCivilization(adjustId)))
  buttons.append(action('返回总览',()=>switchTo(0)))
 }
 function switchTo(i){
@@ -403,7 +410,7 @@ function changed(old,updated=false){
  refresh(updated)
 }
 function refresh(updated=false){
- if(tab===CIV||layers[3])updated=false
+ if(tab===CIV||tab===1&&op===5||layers[3])updated=false
  const grid=gridFor(world.frequency)
  if(cells!==grid){adjustId=-1;resetPlane()}
  cells=grid;if(!updated)globe.invalidate()
@@ -762,7 +769,7 @@ cv.onpointerdown=e=>{
  if(drag)return
  cv.setPointerCapture(e.pointerId)
  let [x,y]=pos(e)
- drag={x,y,id:e.pointerId,paint:tab&&e.button===0&&!e.shiftKey&&!turning,moved:false,old:snapshot(),visited:new Set(),edited:new Set()}
+ drag={x,y,id:e.pointerId,paint:tab&&!window.phoneUI?.selectMode()&&e.button===0&&!e.shiftKey&&!turning,moved:false,old:snapshot(),visited:new Set(),edited:new Set()}
  spin.start(e,drag)
  if(e.altKey&&e.button===0){
   const id=globe.pick(x,y)?.i
@@ -819,7 +826,7 @@ cv.onpointermove=e=>{
 }
 cv.onpointerleave=()=>{if(!drag&&hoverId!==-1){hover(-1);draw(false)}}
 cv.ondblclick=e=>{
- if(tab||placing||dialog.open||$('#survey').open)return
+ if(document.body.classList.contains('phone')||tab||placing||dialog.open||$('#survey').open)return
  const id=globe.pick(...pos(e))?.i
  if(id!==undefined)survey.open(id)
 }
@@ -828,7 +835,9 @@ cv.onpointerup=e=>{
  let d=drag;drag=null
  spin.release(d,e)
  if(d.paint||d.lift){changed(d.old,true);return}
- if(tab||d.moved||e.button!==0||d.wasSpinning)return
+ if(d.moved||e.button!==0||d.wasSpinning)return
+ if(window.phoneUI?.pick(globe.pick(...pos(e))?.i))return
+ if(tab)return
  let [x,y]=pos(e),hit=globe.pick(x,y)
  const point=!hit&&!flat&&!layers[1]?unproject(x,y):null
  if(hit||point)selectCell(hit?.i??at(point))

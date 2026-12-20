@@ -15,7 +15,7 @@ const survey=(()=>{
  function dimensions(){
   screenW=box.clientWidth;screenH=box.clientHeight
   if(engine){
-   engine.setPixelRatio(Math.min(1.6,devicePixelRatio||1));engine.setSize(screenW,screenH,false)
+   engine.setPixelRatio(Math.min(document.body.classList.contains("phone")?1.25:1.6,devicePixelRatio||1));engine.setSize(screenW,screenH,false)
   }else{
    const d=Math.min(1,860/screenW)
    canvas.width=Math.round(screenW*d);canvas.height=Math.round(screenH*d)
@@ -86,7 +86,32 @@ const survey=(()=>{
   else{go=null;local.map.advance(p)}
   showInfo()
  }
+ const stick=$('#stick'),runButton=$('#sprint')
+ let finger=null,sx=0,sy=0
+ function releaseStick(){
+  finger=null;sx=sy=0
+  stick.firstChild.style.transform=''
+ }
+ function steer(e){
+  if(e.pointerId!==finger)return
+  const b=stick.getBoundingClientRect()
+  const x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2
+  const length=Math.hypot(x,y),scale=Math.max(length,b.width*.32)
+  sx=length<6?0:x/scale;sy=length<6?0:-y/scale
+  stick.firstChild.style.transform='translate('+sx*b.width*.32+'px,'+(-sy*b.height*.32)+'px)'
+  start()
+ }
+ stick.onpointerdown=e=>{
+  if(finger!==null||dir||!local||local.life.talking)return
+  stopTravel();finger=e.pointerId;stick.setPointerCapture(finger);steer(e)
+ }
+ stick.onpointermove=steer
+ stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
+  if(e.pointerId===finger)releaseStick()
+ }
+ runButton.onclick=()=>runButton.setAttribute('aria-pressed',runButton.getAttribute('aria-pressed')!=='true')
  function stopTravel(){
+  releaseStick()
   go=null;route=[];destination=null;keys.clear()
   if(local)local.life.target=null
  }
@@ -193,6 +218,7 @@ const survey=(()=>{
   const id=selected
   finish()
   if(which==='note')return editCell(id,world.sites.findIndex(s=>s.tileId===id))
+  if(document.body.classList.contains("phone"))return window.phoneUI.edit(id)
   switchTo(which);adjustId=id;turning=false
   if(which===1)op=5
   show()
@@ -227,8 +253,8 @@ const survey=(()=>{
   render(src.scene,fly,src.visibleParts)
  }
  function move(dt){
-  const dx=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)
-  const dy=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)
+  const dx=sx+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)
+  const dy=sy+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)
   const angle=yaw*(1-smooth((zoom-.62)/.38))
   const delta=V(dx*Math.cos(angle)-dy*Math.sin(angle),dx*Math.sin(angle)+dy*Math.cos(angle))
   if(dx||dy){route=[];go=destination=local.life.target=null}
@@ -243,7 +269,7 @@ const survey=(()=>{
   }
   moving=false
   if(delta.lengthSq()>0){
-   const running=destination||local.life.rested&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))
+   const running=destination||local.life.rested&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||finger!==null&&runButton.getAttribute('aria-pressed')==='true')
    const stride=Math.min(go?delta.length():Infinity,dt*(local.life.inside?.17:running?.89:.32))
    delta.normalize().multiplyScalar(stride)
    facing=Math.atan2(-delta.x,delta.y)
@@ -330,7 +356,7 @@ const survey=(()=>{
   local.clearView(camera,z<.56)
   box.style.setProperty('--sky',close)
   if(engine){
-   engine.shadowMap.enabled=true;engine.shadowMap.type=T.PCFSoftShadowMap
+   engine.shadowMap.enabled=!document.body.classList.contains("phone");engine.shadowMap.type=T.PCFSoftShadowMap
   }
   render(local.scene,camera)
   locator(wide,az)
@@ -370,7 +396,7 @@ const survey=(()=>{
    $('#surveyLocation').textContent=local.life.inside?.loft?local.life.inside.zone+'　/　'+(local.life.inside.level===0?'右侧上楼':local.life.inside.level===2?'左侧下楼':local.life.inside.floors===3?'左上 · 右下':'右侧下楼'):Math.round(climate.altitude)+' 米 · '+Math.round(climate.temperature)+' °C · '+climate.belt+'　/　'+fmt(geo(source.c.axis))
    $('#surveyView').textContent=goal>.52?'回到人物':'俯视全图'
   }
-  if(dir||local.life.busy||local.map.pending||go||moving||keys.size||zoom!==goal)tid=requestAnimationFrame(animate)
+  if(dir||local.life.busy||local.map.pending||go||moving||sx||sy||keys.size||zoom!==goal)tid=requestAnimationFrame(animate)
  }
  function toggleView(){goal=goal>.52?0:1;start()}
  function reset(){stopTravel();spawn();goal=0;start()}
@@ -442,6 +468,11 @@ const survey=(()=>{
  box.onkeyup=e=>keys.delete(e.code)
  window.addEventListener('blur',stopTravel)
  window.addEventListener('resize',()=>{if(box.open){dimensions();start()}})
- return {open}
+ function pinch(a,b){
+  pointer=null
+  if(dir||!local||local.life.inside||local.life.talking)return
+  goal=clamp(goal+Math.log(a[2]/b[2])*.65,0,1);start()
+ }
+ return {open,pinch}
 })()
 

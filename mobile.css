@@ -1,0 +1,90 @@
+#phoneHead,#dock,#tip,#stick,#sprint,#sheet{display:none}
+body.phone{
+ --top:calc(env(safe-area-inset-top) + 56px);
+ --base:calc(env(safe-area-inset-bottom) + 62px);
+ --edge:max(10px,env(safe-area-inset-left),env(safe-area-inset-right));
+ padding:0;overflow:hidden;overscroll-behavior:none;font-size:14px
+}
+.phone header,.phone footer,.phone nav,.phone #panels,.phone #mapInfo,.phone #hint,.phone #subtitle,.phone h1,.phone article:before,.phone article:after{display:none}
+.phone main,.phone article,.phone #orbit,.phone.panorama #orbit{
+ position:fixed;inset:var(--top) var(--edge) var(--base);width:auto;height:auto;display:block;margin:0;padding:0;box-shadow:none;background:none
+}
+.phone:not([data-view=globe]) #orbit{padding-bottom:48px}
+.phone button,.phone select{min-height:44px;touch-action:manipulation;letter-spacing:.03em;padding:.5em .72em}
+.phone button{user-select:none}
+.phone select,.phone input:not([type=range]),.phone textarea{font-size:16px;max-width:100%}
+.phone #phoneHead,.phone #dock,.phone.menuOpen nav,.phone #sheet:not([hidden]),.phone #tip:not(:empty){
+ position:fixed;left:var(--edge);right:var(--edge);display:flex;z-index:6;gap:4px;align-items:center
+}
+.phone #phoneHead{top:env(safe-area-inset-top);height:56px;border-bottom:var(--rule)}
+.phone #menu{margin-right:auto;font-weight:700;background:transparent}
+.phone #dock{bottom:env(safe-area-inset-bottom);height:62px;border-top:var(--rule)}
+.phone #dock button{flex:1;border-radius:6px;font-weight:600}
+.phone #dock [aria-pressed=true],.phone #sprint[aria-pressed=true]{background:#354e45;color:#fff3c8}
+.phone.menuOpen nav,.phone #sheet:not([hidden]){
+ top:var(--top);height:auto;background:#f2eedc;border-radius:12px;box-shadow:0 5px 28px #26241938;
+ flex-wrap:wrap;white-space:normal;margin:0;padding:10px;overflow:auto;max-height:calc(100dvh - var(--base) - var(--top))
+}
+.phone nav time,.phone nav [data-tab],.phone nav #undo,.phone nav #redo{display:none}
+.phone #views{width:100%;display:flex}
+.phone nav button,.phone #views button{flex:1}
+.phone #sheet:not([hidden]){display:block;top:auto;bottom:var(--base);max-height:47dvh;padding:0 12px 14px;overscroll-behavior:contain}
+.phone #sheet.tall:not([hidden]){max-height:calc(96dvh - var(--base) - var(--top))}
+.phone #grip{position:sticky;top:0;background:#f2eedc;width:100%;z-index:2;font-size:12px;touch-action:none;border-bottom:var(--rule)}
+.phone #grip:before{content:'';display:block;width:38px;height:4px;border-radius:3px;background:#aba68e;margin:0 auto 4px}
+.phone #sheet aside,.phone #sheet #detail{display:block;width:100%;height:auto;padding:0;overflow:visible}
+.phone #sheet #detail{padding-top:10px}
+.phone #sheet #list{display:flex;overflow:auto;flex-direction:row;gap:6px;padding:6px 0;max-height:112px}
+.phone #list button{flex:none}
+.phone #sheet #detail label{gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.phone #detail .actions{flex-wrap:wrap}
+.phone #sheet #detail .module-tools{display:grid;grid-template-columns:repeat(2,1fr)}
+.phone[data-mode="2"] #sheet aside,.phone[data-mode="2"] #detail .module-tools{display:none!important}
+.phone #tip:not(:empty){bottom:calc(var(--base) + 12px);background:#343c33;color:#fff4d0;padding:12px;justify-content:center;pointer-events:none;border-radius:8px}
+.phone #planeBar button{padding:0 8px;min-width:42px}
+.phone #survey .survey-bottom small,.phone #surveyCivic,.phone .survey-loc{display:none}
+.phone #survey .survey-top{top:env(safe-area-inset-top);left:var(--edge);right:var(--edge);gap:5px}
+.phone .survey-id{max-height:60px;overflow:hidden;min-width:0}
+.phone #surveyName{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.phone #survey .survey-bottom{bottom:calc(4px + env(safe-area-inset-bottom))}
+.phone #survey .survey-tools,.phone #journalButton{top:calc(var(--top) + 10px);font-size:13px}
+.phone #survey .survey-tools{right:var(--edge)}
+.phone #journalButton{left:var(--edge)}
+.phone #survey:not(.flying):not(:has(#encounter:not([hidden]))) :is(#stick,#sprint){
+ display:grid;place-items:center;position:absolute;z-index:4;bottom:var(--base);touch-action:none;border-radius:50%;color:white;background:#26382fb3;border:1px solid #fff6da99
+}
+.phone #stick{left:var(--edge);width:106px;height:106px}
+.phone #stick i{width:42px;height:42px;border-radius:50%;background:#f4ebc9;box-shadow:0 2px 6px #0004}
+.phone #sprint{right:var(--edge);width:62px;height:62px}
+.phone #survey #sprint[aria-pressed=true]{background:#997235}
+.phone #survey #interact{left:auto;right:var(--edge);bottom:calc(var(--base) + 72px);transform:none;max-width:56vw;white-space:normal}
+.phone #survey #encounter{width:100%;height:100%;max-height:none;inset:0;transform:none;padding:var(--top) var(--edge) var(--base);overscroll-behavior:contain}
+@media(orientation:landscape){
+ .phone #sheet:not([hidden]){left:auto;width:min(48vw,420px);max-height:calc(100dvh - var(--base) - var(--top))}
+ .phone #survey .survey-tools{flex-direction:row;top:env(safe-area-inset-top);z-index:3}
+ .phone .survey-id{max-width:24vw}
+ .phone #stick,.phone #sprint{bottom:calc(env(safe-area-inset-bottom) + 10px)!important}
+ .phone #survey #interact{bottom:calc(env(safe-area-inset-bottom) + 84px)}
+}
+.phone #sheet #list button{width:auto;min-width:76px;height:54px;margin:0}
+.phone #sheet #list.models button{width:78px;height:84px}
+.phone #sheet #list button.active:before,.phone #bottom{display:none}
+.phone #sheetBar{display:flex;position:sticky;top:0;z-index:3;background:#f2eedc;align-items:center;border-bottom:var(--rule)}
+.phone #sheet #grip{position:static;flex:1;border:none}
+.phone #visit:not([hidden]){background:#354e45;color:#fff3c8;border-radius:5px}
+.phone #journalButton{display:block;max-width:50vw;padding:6px 10px;white-space:nowrap;font-size:12px}
+.phone #journalButton small{display:block;font-size:10px;letter-spacing:0}
+.phone .survey-bottom button{min-width:44px}
+.phone #sheet #detail label select{flex:1 0 60%}
+.phone #sheet .tile-facts{display:none}
+.phone #sheet h3{border-top:var(--rule);padding-top:12px;font-size:15px}
+.phone #sheet .civ-note{color:#546658}
+.phone #sheet label:has(#civGroup){margin-bottom:0}
+.phone #visit[hidden]{display:none}
+.phone #sheet #list button{touch-action:pan-x pan-y}
+.phone #sheet #grip{justify-content:space-between}
+.phone #sheet #detail .module-tools button{grid-column:auto}
+.phone #sheet #detail .module-tools{gap:5px}
+.phone #sheet #detail .module-tools button{font-size:13px}
+.phone #sheet #detail h2{font-size:20px}
+.phone #sheet #detail .actions button{min-height:44px}

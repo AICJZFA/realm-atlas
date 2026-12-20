@@ -102,6 +102,9 @@ function civicPanel(detail){
   }
   return
  }
+ settlementFields(i,p,rank)
+}
+function settlementFields(i,p,rank){
  const [type,k]=world.tiles[i]
  if(type===SEA&&!rank){el('p','海洋不划分领土。选择临海陆地可建立港口。');return}
  const c=world.countries[k]

@@ -409,7 +409,8 @@ const globe=(()=>{
  function render(visible){
   canvas.hidden=!visible
   if(!visible)return
-  const mode=[tab,layers[2],layers[3],surface,world.terrainSeed].join('/')
+  const showSites=!tab||tab===CIV||tab===1&&op===5||layers[3]
+  const mode=[tab,layers[2],showSites,surface,world.terrainSeed].join('/')
   const selected=tab?-1:world.sites[sel[0]]?.tileId??-1
   if(highlighted!==selected){
    for(const i of [highlighted,selected])if(i>=0&&i<cells.length){
@@ -421,7 +422,7 @@ const globe=(()=>{
   if(builtFor!==world||signature!==mode){
    builtFor=world;signature=mode
    city=null;sitesByTile.clear()
-   if(!tab||tab===CIV||layers[3])for(const [id,p] of society().byId)sitesByTile.set(id,p)
+   if(showSites)for(const [id,p] of society().byId)sitesByTile.set(id,p)
    step=Math.min(.032,.67/Math.sqrt(cells.length))*(flat?1.52:1)
    while(chunks.length>Math.ceil(cells.length/batch)){
     const obj=chunks.pop();obj.geometry.dispose();scene.remove(obj)
@@ -430,7 +431,7 @@ const globe=(()=>{
    relief=[];landscapes=[];templates.length=0;dirty.clear();packedVersion=-1
    for(let i=0;i<cells.length;i+=batch)dirty.add(i/batch)
   }
-  const d=Math.min(2,devicePixelRatio||1)
+  const d=Math.min(document.body.classList.contains('phone')?1.5:2,devicePixelRatio||1)
   scale=r
   if(cw!==lastW||ch!==lastH){
    lastW=cw;lastH=ch
