@@ -64,7 +64,10 @@ function travelWorld(civil){
   const land=ids.filter(i=>type(i)!==MOUNTAIN)
   const average=(a,f)=>a.reduce((s,k)=>s+f(k),0)/a.length
   let z
-  if(town.length)z=average(town,i=>toStreet(built(i).level))-.02
+  if(town.length){
+   const joined=town.length>1&&town.every(i=>built(i).group===built(town[0]).group)
+   z=average(town,i=>toStreet(built(i).level))-(joined?.001:.02)
+  }
   else if(wet.some(i=>type(i)===SEA))z=0
   else if(wet.length>=2)z=average(wet,water)
   else if(!land.length)z=average(ids,top)-.064

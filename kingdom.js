@@ -110,6 +110,7 @@ function borough(ctx){
     post(light,.006,.033,.009,'#ffd488')
     post(light,.008,.042,.009,'#37505a',0)
    }
+   if(grid&&(sector.internal||sectors[(j+s+N)%N].internal))continue
    for(let k=0;k<5;k++){
     const tree=grid?place(a+s*(.25+r()*.23),.69+r()*.068):place(a+s*(.23+.065*k),.735+r()*.035)
     const size=.026+r()*.036
@@ -145,16 +146,18 @@ function borough(ctx){
    for(let k=0;k<36;k++)if(!port||Math.abs((k+.5)/36-.5)>(port.width+.018))wall(k/36,(k+1)/36,k%2?.056:.069)
   }
  }
+ // Plan all secondary streets before testing individual footprints.
+ const frontages=grid?sharedStreets(routes,grid,z,lane,block,unit,rank):[]
  if(grid)grid.finish()
  const names=['银鹿旅店','熔星铁匠铺','月桂药房','烛塔书院','橡木商行','晨曦礼拜堂','风车面包坊','渡鸦公会','白桦裁缝铺','远行者驿站']
  const roofColors=['#8a4434','#a95137','#3b5969','#615070','#577471']
- function house(a,d,side,name,slot,role="home",keep=false){
+ function house(a,d,side,name,slot,role="home",keep=false,parcel=null){
   const band=slot.split('/')[0],j=Number(slot.split('/')[1])||0
   const adjacent=world.tiles[joints[j]]
   const hazard=isWater(adjacent[0])||Math.abs(adjacent[2]-world.tiles[site.tileId][2])>1
   let laneRadius=keep?(city?.205:.425):band==='court'?.205:side<0||d<.5?.425:.65
   const salt=plots.length*8
-  const lot=grid&&grid.lot(keep)
+  const lot=parcel||(grid&&grid.lot(keep))
   if(lot){
    a=lot.angle;side=1;d=0;laneRadius=lot.setback
   }else if(!keep){
@@ -229,6 +232,11 @@ function borough(ctx){
   const hazards=sectors.filter(s=>s.coast||s.slope>1).length
   const target=Math.min(grid.capacity,rank*7+connections*4+(satellite?0:5)-hazards*2)
   for(let k=0;plots.length<target;k++)house(0,.33,1,'街坊住宅 · '+(k+1),'infill/0/'+k)
+ }
+ for(const lot of frontages){
+  if(!vacantFrontage(lot,plots,roads))continue
+  const label=lot.shop?'街角商铺':'沿街住宅'
+  house(0,.33,1,label+' · '+(plots.length+1),lot.slot,lot.shop?'shop':'home',false,lot)
  }
  const jobs=['巡城卫士','炼金师','商旅','吟游诗人','信使','林地法师','铁匠','牧羊人']
  for(let k=0;k<rank*3+3;k++){
@@ -408,4 +416,76 @@ function blockStreets(layout,angle,z,lane,plazas,roll){
   return end
  }
  return {nodes,edges,connect,finish,capacity:lots.length+1,lot:keep=>keep?hall:lots.shift()}
+}
+
+// Streets run parallel to shared edges. At a three-way corner two streets
+// meet at the same inset vertex. Each building belongs to exactly one tile.
+function sharedStreets(routes,grid,z,lane,block,unit,rank){
+ const lots=[],N=routes.length,D=.67,half=.012
+ const limit=D*Math.tan(pi/N)
+ const corners=new Map()
+ for(const r of routes){
+  r.frontage=r.internal&&Math.abs(r.port.level-block.level)*buildingScale/unit<=.018
+ }
+ for(const [j,r] of routes.entries()){
+  if(!r.frontage)continue
+  const base=grid.nodes[r.entry],normal=V(Math.cos(r.a),Math.sin(r.a))
+  const tangent=V(-normal.y,normal.x)
+  const point=(x,y)=>base.clone().addScaledVector(tangent,x).addScaledVector(normal,y)
+  for(const sign of [-1,1]){
+   const k=(j+sign+N)%N,corner=(j+(sign>0?1:0))%N
+   const joined=routes[k].frontage&&Math.abs(block.corners[corner].level-block.level)*buildingScale/unit<.018
+   const length=joined?limit:Math.min(limit-.06,rank<3?.21:.31)
+   const curb=(x,y)=>point(sign*x,y).setZ(z+.002)
+   lane(curb(0,-half),curb(length,-half),curb(length,half),curb(0,half),'#cbb28a')
+   let prev=r.entry
+   const steps=Math.ceil(length/.04)
+   for(let i=1;i<=steps;i++){
+    let next=joined&&i===steps?corners.get(corner):undefined
+    if(next===undefined){
+     next=grid.nodes.push(point(sign*length*i/steps,0))-1
+     if(joined&&i===steps)corners.set(corner,next)
+    }
+    grid.edges.push([prev,next]);prev=next
+   }
+   // Preserve a clear strip at bends and around the entrance to the main road.
+   for(let i=0;i<5;i++){
+    const x=.111+i*.099
+    if(x>length-.014)break
+    for(const side of [1,-1]){
+     if(side<0&&(rank<3||x>limit-.145))continue
+     const setback=side>0?.077:.069
+     const center=point(sign*x,side*setback)
+     if(routes.some(q=>center.x*Math.cos(q.a)+center.y*Math.sin(q.a)>Math.cos(pi/N)-.059))continue
+     lots.push({center,setback,angle:r.a+(side>0?pi:0),shop:i===0&&side>0&&rank>=3,
+      slot:'frontage/'+j+'/'+r.neighbor+'/'+sign+'/'+side+'/'+i})
+    }
+   }
+  }
+ }
+ // A corner faces the intersection, with the plot entirely inside the
+ // owning polygon even when a pentagon meets two hexagons.
+ for(const [corner,node] of corners){
+  const a=routes[corner].a-pi/N,setback=.09
+  const center=grid.nodes[node].clone().addScaledVector(V(Math.cos(a),Math.sin(a)),setback)
+  lots.push({center,setback,angle:a+pi,shop:rank>=4,slot:'corner/'+corner})
+ }
+ return lots
+}
+
+// A conservative clearance circle includes the roof overhang. Also keep
+// the door path clear when a rectangular block runs close to a diagonal gate.
+function vacantFrontage(lot,plots,roads){
+ const {center,angle}=lot
+ for(const h of plots){
+  for(const d of [0,lot.setback]){
+   const q=h.coords(center.x+d*Math.cos(angle),center.y+d*Math.sin(angle))
+   if(Math.hypot(Math.max(0,Math.abs(q.x)-h.w),Math.max(0,Math.abs(q.y)-h.b))<(d?.02:.057))return false
+  }
+ }
+ for(const x of [-.045,0,.045])for(const y of [-.038,0,.038]){
+  if(roads.sample(center.x-x*Math.sin(angle)+y*Math.cos(angle),
+                  center.y+x*Math.cos(angle)+y*Math.sin(angle)))return false
+ }
+ return true
 }

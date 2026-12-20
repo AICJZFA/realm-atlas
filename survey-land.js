@@ -222,7 +222,7 @@ function surveyLand(src,civil){
    const road=roads.sample(x,y)
    // Shared edge samples are evaluated at identical fractions on both
    // sides, with a graded band into each interior. No retaining skirts.
-   const start=town?.78:block?.8:isWater(t)?.48:isHot(t)||t===PIT?.5:t===MOUNTAIN?.26:.08
+   const start=town?.routes[j]?.frontage?.95:town?.78:block?.8:isWater(t)?.48:isHot(t)||t===PIT?.5:t===MOUNTAIN?.26:.08
    const mix=smooth((d-start)/(1-start))
    const edgeZ=src.seams[j](u)-src.baseZ
    z+=mix*(edgeZ-z)

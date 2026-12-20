@@ -175,6 +175,8 @@ test('Both ribbon districts can walk to their shared avenue',()=>{
   const [l,r]=route.sections.at(-1)
   assert.ok(end.distanceTo(l.clone().lerp(r,.5).setZ(0))<1e-8)
   assert.equal(town.layout,'ribbon')
+  assert.ok(town.plots.some(h=>h.band==='frontage'))
+  assert.ok(!town.plots.some(h=>h.band==='corner'))
   assert.ok(town.plots.every(h=>h.front))
   for(const house of town.plots){
    const path=town.network.path(house.door,end)
@@ -228,4 +230,48 @@ test('Three adjoining districts share a centre, stable plots and supported roads
    }
   }
  }
+})
+
+test('Both sides of each shared street have accessible homes and shops up to the common corner',()=>{
+ const lands=run(`(()=>{
+  world=sample(true,6);cells=gridFor(6);world.terrainSeed=3011
+  world.tiles=cells.map(()=>[PLAIN,0,1])
+  world.sites=[0,cells[0].near[0].i,cells[0].near[1].i].map((tileId,j)=>({tileId,name:'North',model:j===1?'capital':'city',expand:false}))
+  clearCivilization()
+  const atlas=travelWorld(true)
+  return world.sites.map(s=>surveyLand(atlas.tile(s.tileId),true))
+ })()`)
+ const keys=new Set()
+ for(const land of lands){
+  const {town}=land
+  const houses=town.plots.filter(h=>h.band==='frontage')
+  for(const [j,r] of town.routes.entries()){
+   if(!r.internal)continue
+   const row=houses.filter(h=>h.slot.startsWith('frontage/'+j+'/'))
+   assert.ok(row.some(h=>h.shop))
+   assert.ok(row.some(h=>!h.shop))
+   assert.ok(row.some(h=>Math.hypot(h.center.x,h.center.y)>.79))
+  }
+  const corners=town.plots.filter(h=>h.band==='corner')
+  assert.equal(corners.length,1)
+  for(const h of [...houses,...corners]){
+   assert.ok(!keys.has(h.key));keys.add(h.key)
+   const door=h.anchors.threshold
+   assert.ok(town.walls(door.x,door.y))
+   h.angle=Math.PI/2
+   assert.ok(!town.walls(door.x,door.y))
+   h.angle=0
+   assert.ok(land.footing(h.front.x,h.front.y).road)
+   assert.ok(!town.walls(h.door.x,h.door.y))
+   assert.equal(land.roads.sample(h.center.x,h.center.y).color,"#906446") // interior floor
+   assert.ok(Math.abs(land.floor.sample(h.center.x,h.center.y).z-town.z)<.006)
+   const path=town.network.path(h.door,town.plots[0].door)
+   assert.ok(path.length)
+   for(let k=1;k<path.length;k++)for(let m=0;m<=16;m++){
+    const q=path[k-1].clone().lerp(path[k],m/16)
+    assert.ok(!town.walls(q.x,q.y),h.key)
+   }
+  }
+ }
+ assert.ok(keys.size>=3*9)
 })
