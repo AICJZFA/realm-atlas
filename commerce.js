@@ -168,7 +168,7 @@ function routine(n,town,sim){
  const start=410+n.id%32
  const plan=[[0,home,'休息'],[start,home,'出门'],[start+63,office,stay?'休养':food?'买食物':festival||'工作'],[690,office,'午休'],[750,noon,'午餐'],[840,noon,'返工'],[905,office,stay?'休养':'工作'],[1040,office,'采购'],[1100,market,'购物'],[1150,market,'归家'],[1230,home,'休息'],[1440,home,'休息']]
  if(n.job==='巡城卫士'&&!stay)for(const k of [2,3,6,7]){
-  plan[k][1]=town.street(axes[(n.id+k)%axes.length],.425)
+  plan[k][1]=town.layout!=="radial"?plazas[(n.id+k)%plazas.length]:town.street(axes[(n.id+k)%axes.length],.425)
   plan[k][2]='巡逻'
  }
  const time=sim.s.minutes%1440,i=plan.findIndex(x=>x[0]>time)

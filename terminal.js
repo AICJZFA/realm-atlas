@@ -850,7 +850,7 @@ cv.onwheel=e=>{
  const scale=flat?plane.zoom:mag
  const factor=Math.exp(-clamp(e.deltaY*(e.deltaMode?20:1),-440,440)*.0015)
  spin.pause()
- if(e.deltaY<0&&i!==undefined&&scale*factor>=(flat?15:8)){
+ if(!tab&&!placing&&e.deltaY<0&&i!==undefined&&scale*factor>=(flat?15:8)){
   survey.open(i);return
  }
  if(flat)return zoomPlane(factor,...xy)

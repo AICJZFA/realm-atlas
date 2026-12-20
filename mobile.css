@@ -88,3 +88,4 @@ body.phone{
 .phone #sheet #detail .module-tools button{font-size:13px}
 .phone #sheet #detail h2{font-size:20px}
 .phone #sheet #detail .actions button{min-height:44px}
+.phone #survey.wide #stick,.phone #survey.wide #sprint,#surveyOutline{display:none!important}

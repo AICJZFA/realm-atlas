@@ -26,7 +26,8 @@ function borough(ctx){
   const green=city&&rank<5&&!gate&&(coast||slope>1||t===FOREST||zone==='居住区')
   return {internal,green,id,gate,coast,slope,zone,depth:coast?-.024:slope>1?-.016:gate?.012:.02*(roll(71+j)-.5)}
  })
- const radii=city?[.205,.425,.65]:[.425]
+ const layout=block?.layout
+ const radii=layout?[]:city?[.205,.425,.65]:[.425]
  const origin=Math.atan2(along(0,.5,1).y,along(0,.5,1).x)
  function radius(a,d){
   const k=(((a-origin)/tau%1+1)%1)*N,j=Math.floor(k)%N,t=k-Math.floor(k)
@@ -50,6 +51,7 @@ function borough(ctx){
   }
  }
  const axes=[]
+ const grid=layout&&blockStreets(layout,origin+joints.indexOf(block.primary)*tau/N,z,lane,plazas,roll)
  function post(base,w,h,height,col,top=w,n=6){
   const q=(j,d,z)=>base.clone().add(V(d*Math.cos(tau*j/n),d*Math.sin(tau*j/n),z))
   for(let k=0;k<n;k++){
@@ -62,7 +64,7 @@ function borough(ctx){
   axes.push(a)
   links.push(a)
   const sector=sectors[j],angle=a+pi/N
-  if(city){
+  if(city&&!grid){
    // Secondary streets join blocks between gates. Leave steep slopes as gardens.
    if(sector.slope<=1||sector.gate){
     links.push(angle)
@@ -102,12 +104,14 @@ function borough(ctx){
    }
   }
   for(const s of [-1,1]){
-   const light=place(a+s*.13,.47)
-   post(light,.003,-.006,.039,'#51382a')
-   post(light,.006,.033,.009,'#ffd488')
-   post(light,.008,.042,.009,'#37505a',0)
+   if(!grid){
+    const light=place(a+s*.13,.47)
+    post(light,.003,-.006,.039,'#51382a')
+    post(light,.006,.033,.009,'#ffd488')
+    post(light,.008,.042,.009,'#37505a',0)
+   }
    for(let k=0;k<5;k++){
-    const tree=place(a+s*(.23+.065*k),.735+r()*.035)
+    const tree=grid?place(a+s*(.25+r()*.23),.69+r()*.068):place(a+s*(.23+.065*k),.735+r()*.035)
     const size=.026+r()*.036
     post(tree,.003,-.02,.048,'#674534')
     post(tree,size*.32,.016,size,k%2?'#42623a':'#355b43',.002)
@@ -116,26 +120,21 @@ function borough(ctx){
   }
   const pt=(d,w)=>place(a,d).add(V(-Math.sin(a)*w,Math.cos(a)*w,.003))
   const end=(w)=>along(j,.5+w*port.width,1).setZ((port.surface-streetZ)/unit*buildingScale)
-  const width=sector.internal?.036:port?(city?.028:.019):.012
+  const width=port?end(1).distanceTo(end(-1))/2:.012
   const route={internal:sector.internal,neighbor:joints[j],a,width,port,sections:[]}
   routes.push(route)
+  if(grid&&port)route.entry=grid.connect(a,width)
   // Sample the same smooth cross-section for both curbs and the carriageway.
-  const section=(t,w)=>{
-   const k=t*t*(3-2*t)
-   const B=end(w)
-   const p=pt(.67+(Math.hypot(mid.x,mid.y)-.67)*t,w*width)
-   const finish=pt(Math.hypot(mid.x,mid.y),w*width)
-   return p.addScaledVector(B.clone().sub(finish),k)
-  }
+  const section=(t,w)=>pt(.67,w*width).lerp(end(w),t)
   if(port)for(let k=0;k<=12;k++)route.sections.push([section(k/12,-1),section(k/12,1)])
   for(const [l,h,col] of [[-1,-.83,'#806348'],[-.83,.83,city?'#dec492':'#d7b781'],[.83,1,'#806348']]){
-   lane(pt(.07,l*width),pt(.07,h*width),pt(.67,h*width),pt(.67,l*width),col)
+   if(!grid)lane(pt(.07,l*width),pt(.07,h*width),pt(.67,h*width),pt(.67,l*width),col)
    if(port)for(let k=0;k<12;k++){
     const u=k/12,v=(k+1)/12
     lane(section(u,l),section(u,h),section(v,h),section(v,l),col)
    }
   }
-  if(block?.outside[j]&&!block.quay[j]){
+  if(block?.outside[j]&&!block.quay[j]&&!block.group.village){
    const level=(t)=>((block.corners[j].level*(1-t)+block.corners[(j+1)%N].level*t)-streetZ)/unit*buildingScale
    const wall=(x,y,h)=>{
     const q=(t,v,r=1)=>along(j,t,r).setZ(level(t)+v)
@@ -146,15 +145,19 @@ function borough(ctx){
    for(let k=0;k<36;k++)if(!port||Math.abs((k+.5)/36-.5)>(port.width+.018))wall(k/36,(k+1)/36,k%2?.056:.069)
   }
  }
+ if(grid)grid.finish()
  const names=['银鹿旅店','熔星铁匠铺','月桂药房','烛塔书院','橡木商行','晨曦礼拜堂','风车面包坊','渡鸦公会','白桦裁缝铺','远行者驿站']
  const roofColors=['#8a4434','#a95137','#3b5969','#615070','#577471']
  function house(a,d,side,name,slot,role="home",keep=false){
   const band=slot.split('/')[0],j=Number(slot.split('/')[1])||0
   const adjacent=world.tiles[joints[j]]
   const hazard=isWater(adjacent[0])||Math.abs(adjacent[2]-world.tiles[site.tileId][2])>1
-  const laneRadius=keep?(city?.205:.425):band==='court'?.205:side<0||d<.5?.425:.65
+  let laneRadius=keep?(city?.205:.425):band==='court'?.205:side<0||d<.5?.425:.65
   const salt=plots.length*8
-  if(!keep){
+  const lot=grid&&grid.lot(keep)
+  if(lot){
+   a=lot.angle;side=1;d=0;laneRadius=lot.setback
+  }else if(!keep){
    a+=(roll(salt)-.5)*(band==='street'?.052:.025)
    if(band==='street')d=role==='shop'?.352:.306+roll(salt+1)*.032
    if(band==='estate')d=hazard?.51:.524+roll(salt+1)*.023
@@ -171,14 +174,16 @@ function borough(ctx){
     a=axis+sign*Math.max(Math.abs(a-axis),Math.atan2(clearance,d-.031))
    }
   }
-  const center=place(a,d),u=V(-Math.sin(a)*side,Math.cos(a)*side),v=V(Math.cos(a)*side,Math.sin(a)*side)
+  const center=lot?lot.center:place(a,d),u=V(-Math.sin(a)*side,Math.cos(a)*side),v=V(Math.cos(a)*side,Math.sin(a)*side)
   const w=keep?.068:band==='court'?.029:.032+roll(salt+2)*.007
   const b=keep?.054:band==='court'?.025:.031
   const h=keep?.09:city&&(role==='academy'||band==='estate'||roll(salt+3)>.38)?.052:.031
   const p=(x,y,t)=>center.clone().addScaledVector(u,x).addScaledVector(v,y).add(V(0,0,t))
   const coords=(x,y)=>({x:(x-center.x)*u.x+(y-center.y)*u.y,y:(x-center.x)*v.x+(y-center.y)*v.y})
   const plot=Realm.dwelling({tile:site.tileId,index:plots.length,slot,role,name,profile,laneRadius,band,owner,center,a,side,d,keep,coords,w,b,p,h})
-  plot.zone=keep?'行政区':sectors[j].zone
+  if(lot)plot.front=p(0,laneRadius,0)
+  const frontage=lot?Math.round((Math.atan2(center.y,center.x)-origin)*N/tau+N)%N:j
+  plot.zone=keep?'行政区':sectors[frontage].zone
   if(band==='work'){
    const craft=({'滨水区':'船具铺','商贸区':'商队货栈','坡地花园':'草药坊','林苑':'木作坊','工匠区':'金工坊','居住区':'纺织坊'})[plot.zone]
    plot.name=craft+' · '+(j+1)+(Number(slot.split('/')[2])>0?'东':'西')
@@ -191,7 +196,7 @@ function borough(ctx){
   if(typeof plot.applyPose!=='function')plot.applyPose=timberHouse(plot,view)
   plot.ranges=[first,...(plot.applyPose.doorRange||[first,first]),props.pos.length]
   plots.push(plot)
-  const length=Math.abs(radius(a,laneRadius)-d),path=role==='shop'||keep?.012:.0065
+  const length=lot?lot.setback:Math.abs(radius(a,laneRadius)-d),path=role==='shop'||keep?.012:.0065
   lane(p(-path,b,.001),p(path,b,.001),p(path,length,.001),p(-path,length,.001))
   if(!keep&&band==='street'&&role==='home'){
    for(const sign of [-1,1])for(let k=0;k<6;k++)post(p(sign*(path+.006+k*.004),b+.018,0),.002,0,.006,'#48663c',.003)
@@ -208,7 +213,7 @@ function borough(ctx){
    if(rank>=4)house(a+sign*.353,.54,1,'宅邸 · '+(j*2+(sign>0?2:1)),'estate/'+j+'/'+sign)
   }
   if(rank===5)house(a,.143,1,'王室庭院 · '+(j+1),'court/'+j)
-  if(!city){
+  if(!city&&!grid){
    for(let k=0;k<12;k++){
     const q=(x,y)=>place(a+x,y).setZ(z+.002)
     const x=-.24+k*.04
@@ -216,7 +221,15 @@ function borough(ctx){
    }
   }
  }
- house(axes[0],0,1,['','猎人营房','领主庄园','镇议事厅','城堡大厅','王宫正殿'][rank],"keep","keep",true)
+ // More connections support infill. Keep all legacy slots and their order.
+ const satellite=grid&&block.group.center!==site.tileId
+ house(axes[0],0,1,satellite?'街区会馆':['','猎人营房','领主庄园','镇议事厅','城堡大厅','王宫正殿'][rank],"keep","keep",true)
+ if(grid){
+  const connections=sectors.filter(s=>s.internal).length
+  const hazards=sectors.filter(s=>s.coast||s.slope>1).length
+  const target=Math.min(grid.capacity,rank*7+connections*4+(satellite?0:5)-hazards*2)
+  for(let k=0;plots.length<target;k++)house(0,.33,1,'街坊住宅 · '+(k+1),'infill/0/'+k)
+ }
  const jobs=['巡城卫士','炼金师','商旅','吟游诗人','信使','林地法师','铁匠','牧羊人']
  for(let k=0;k<rank*3+3;k++){
   const id=site.tileId*31+k
@@ -226,8 +239,8 @@ function borough(ctx){
   for(const house of plots)if(Realm.blocked(house,house.coords(x,y),margin))return true
   return false
  }
- const network=streetNetwork(street,links,radii,walls,paved,routes)
- return {plots,locals,z,axes,walls,routes,profile,city,network,street,sectors,plazas}
+ const network=streetNetwork(street,links,radii,walls,paved,routes,grid)
+ return {layout:layout||"radial",plots,locals,z,axes,walls,routes,profile,city,network,street,sectors,plazas}
 }
 
 // Approximate local climate, in metres and degrees Celsius. Slope is rise/run.
@@ -247,11 +260,15 @@ function localClimate(src,b,z,slope=0,aspect=0){
 
 // Build a sparse road graph once per loaded district. Destination spurs are
 // visibility checked so shortcuts cannot pass through a neighbouring house.
-function streetNetwork(street,links,radii,walls,paved,routes){
+function streetNetwork(street,links,radii,walls,paved,routes,grid){
  const nodes=[],edges=[]
  const join=(i,j)=>{
   const d=nodes[i].distanceTo(nodes[j])
   edges[i].push([j,d]);edges[j].push([i,d])
+ }
+ if(grid){
+  for(const p of grid.nodes){nodes.push(p.clone().setZ(0));edges.push([])}
+  for(const [a,b] of grid.edges)join(a,b)
  }
  const headings=[...links].sort((a,b)=>a-b)
  const at=[]
@@ -280,7 +297,7 @@ function streetNetwork(street,links,radii,walls,paved,routes){
  const exits=new Map()
  for(const route of routes){
   if(!route.sections.length)continue
-  let prev=at.at(-1)[headings.indexOf(route.a)]
+  let prev=route.entry??at.at(-1)[headings.indexOf(route.a)]
   for(const [left,right] of route.sections){
    const next=nodes.push(left.clone().lerp(right,.5).setZ(0))-1
    edges.push([])
@@ -321,4 +338,74 @@ function streetNetwork(street,links,radii,walls,paved,routes){
   return result.reverse()
  }
  return {path,nodes,exits}
+}
+
+// The x axis follows a real shared gate. Draw the graph and split frontage
+// in this frame so a change of projection never changes a building key.
+function blockStreets(layout,angle,z,lane,plazas,roll){
+ const ribbon=layout==='ribbon',cols=ribbon?5:4
+ const X=ribbon?.56:.48,Y=ribbon?.30:.48
+ const rows=ribbon?[-Y,0,Y]:[-Y,-.24,0,.24,Y]
+ const point=(x,y)=>V(x*Math.cos(angle)-y*Math.sin(angle),x*Math.sin(angle)+y*Math.cos(angle),z)
+ const nodes=[],edges=[],ids=new Map()
+ function node(x,y){
+  const key=[Math.round(x*1e5),Math.round(y*1e5)].join('/')
+  if(!ids.has(key)){ids.set(key,nodes.length);nodes.push(point(x,y))}
+  return ids.get(key)
+ }
+ function link(i,j,width){
+  if(i===j)return
+  const a=nodes[i],b=nodes[j],v=V(a.y-b.y,b.x-a.x,0).normalize().multiplyScalar(width)
+  const side=(p,k)=>p.clone().addScaledVector(v,k).setZ(z+(width>.02?.003:.002))
+  lane(side(a,-1),side(b,-1),side(b,1),side(a,1),width>.02?'#dec492':'#c4ad8c')
+  edges.push([i,j])
+ }
+ // Cross streets split each terrace into two independently addressed rows.
+ const lots=[]
+ for(const y of rows){
+  for(const sign of [-1,1]){
+   if(Math.abs(y+sign*.1)>Y)continue
+   for(const half of [-1,1])for(let k=0;k<cols;k++){
+    const x=half*(.09+k*.098)
+    if(y===0&&sign===1&&half===1&&(k===1||k===2))continue
+    const setback=.064+.003*roll(lots.length+1700)
+    lots.push({center:point(x,y+sign*setback),angle:angle-sign*pi/2,setback,
+     order:Math.abs(y)*.7+roll(1900+lots.length)*.62})
+   }
+  }
+ }
+ lots.sort((a,b)=>a.order-b.order)
+ const hall={center:point(.237,.082),angle:angle-pi/2,setback:.082}
+ const xs=[-X,0,X]
+ const horizontal=new Map(rows.map(y=>[y,new Set(xs)]))
+ const vertical=new Map(xs.map(x=>[x,new Set(rows)]))
+ for(const y of rows)plazas.push(point(0,y))
+ function finish(){
+  function line(values,at,width){
+   const sorted=[...values].sort((a,b)=>a-b)
+   for(let j=1;j<sorted.length;j++){
+    const a=sorted[j-1],b=sorted[j],steps=Math.ceil((b-a)/.045)
+    let prev=at(a)
+    for(let k=1;k<=steps;k++){
+     const next=at(a+(b-a)*k/steps)
+     link(prev,next,width);prev=next
+    }
+   }
+  }
+  for(const [y,stops] of horizontal)line(stops,x=>node(x,y),y===0?.028:.012)
+  for(const [x,stops] of vertical)line(stops,y=>node(x,y),x===0?.019:.012)
+ }
+ const square=(x,y)=>point(x,y).setZ(z+.0035)
+ lane(square(-.046,-.046),square(.046,-.046),square(.046,.046),square(-.046,.046),'#dcc59c')
+ function connect(a,width){
+  const x=.67*Math.cos(a-angle),y=.67*Math.sin(a-angle)
+  const end=node(x,y)
+  const u=clamp(x,-X,X),v=clamp(y,-Y,Y)
+  const start=node(u,v)
+  if(Math.abs(y)>=Y)horizontal.get(v).add(u)
+  else vertical.get(u).add(v)
+  link(start,end,width)
+  return end
+ }
+ return {nodes,edges,connect,finish,capacity:lots.length+1,lot:keep=>keep?hall:lots.shift()}
 }

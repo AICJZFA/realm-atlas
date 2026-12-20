@@ -7,6 +7,7 @@ const survey=(()=>{
  let src,local,canvas,engine,pointer,go,screenW,screenH,overview,selected,origin
  let timeline=0,dir=0,last=0,tid=0,zoom=0,goal=0,yaw=0,pitch=.29,step=0,facing=0,moving=false
  let route=[],destination
+ let lastVisit,lastTap,overflow=0
  let civil=true,returnReady=false
  const smooth=t=>(t=clamp(t,0,1),t*t*(3-2*t))
  const mix=(a,b,t)=>a+(b-a)*t
@@ -35,7 +36,9 @@ const survey=(()=>{
   p.set(0,0,0);yaw=0;pitch=.28
   if(local.terrain.town){
    const h=local.terrain.town.plots[0]
-   p.set(Math.cos(h.a)*.425,Math.sin(h.a)*.425,0);yaw=h.a+.27;pitch=.17
+   if(h.front)p.copy(h.front).setZ(0)
+   else p.set(Math.cos(h.a)*.425,Math.sin(h.a)*.425,0)
+   yaw=h.a+pi/2;pitch=.17
   }else if(block){
    const indices=[...(ports?.keys()||[])].map(n=>joints.indexOf(n)).filter(j=>j>=0)
    const options=[...indices,...joints.keys()]
@@ -82,7 +85,13 @@ const survey=(()=>{
   local=surveyScene({i:selected,renderer:engine},civil)
   bindLife()
   if(q)local.map.current.frame.toWorld(q.x,q.y,0,p)
-  if(!q||local.map.blocked(p.x,p.y))spawn()
+  const resume=!keep&&lastVisit?.world===world&&lastVisit.id===selected
+  if(resume){
+   const {x,y}=lastVisit.q
+   local.map.current.frame.toWorld(x,y,0,p)
+   yaw=lastVisit.yaw;pitch=lastVisit.pitch;facing=lastVisit.facing
+  }
+  if((!q&&!resume)||local.map.blocked(p.x,p.y))spawn()
   else{go=null;local.map.advance(p)}
   showInfo()
  }
@@ -158,7 +167,7 @@ const survey=(()=>{
   if(flat&&!activeGrid()[id].shown)focusPoint({tileId:id})
   src=globe.survey(id);engine=src.renderer;canvas=src.canvas
   origin=canvas.parentNode
-  civil=true;returnReady=false
+  civil=true;returnReady=false;lastTap=null;overflow=0
   overview=src.camera.clone()
   stage.prepend(canvas)
   box.showModal();dimensions()
@@ -172,7 +181,7 @@ const survey=(()=>{
  function locate(){
   const index=world.sites.findIndex(s=>s.tileId===selected)
   if(!tab&&index>=0)sel[0]=index
-  else if(tab!==CIV)tab=1
+  else if(tab&&tab!==CIV)tab=1
   if(tab===1)op=5
   if(tab&&document.body.classList.contains('panorama'))setPanels(true)
   turning=false;placing='';civBrush='';hoverId=-1
@@ -192,6 +201,9 @@ const survey=(()=>{
  function finish(){
   cancelAnimationFrame(tid);tid=0;dir=0
   if(!returnReady)locate()
+  const q=local?.map.current.frame.toLocal(p.x,p.y)
+  lastVisit=q&&!local.life.inside&&civil?{world,id:selected,q,yaw,pitch,facing}:null
+  box.classList.remove('wide')
   stopTravel();box.classList.remove("indoors");local?.dispose();local=null
   if(engine){engine.shadowMap.enabled=false;engine.setClearColor(0,0)}
   origin.prepend(canvas)
@@ -389,6 +401,7 @@ const survey=(()=>{
   }
   cloud.style.opacity=smooth(1-Math.abs(timeline-.32)/.095)
   if(!dir){
+   box.classList.toggle('wide',zoom>.88)
    $('#surveyMode').textContent=local.life.inside?(local.life.inside.floors>1?(local.life.inside.level+1)+' 层 · '+local.life.inside.rooms[local.life.inside.level].name:'室内'):zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':'人物视角'
    const source=local.map.current.source
    const hit=local.map.at(p.x,p.y),currentHeight=hit.z/walkScale-source.baseZ
@@ -434,6 +447,11 @@ const survey=(()=>{
  stage.onpointerup=e=>{
   if(pointer?.id!==e.pointerId)return
   if(!pointer.moved&&!dir&&!local.life.inside){
+   const now=performance.now()
+   if(lastTap&&now-lastTap.time<380&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<26){
+    pointer=null;lastTap=null;stopTravel();leave();return
+   }
+   lastTap={time:now,x:e.clientX,y:e.clientY}
    stopTravel()
    ray.setFromCamera({x:e.clientX/screenW*2-1,y:1-e.clientY/screenH*2},camera)
    const hit=ray.intersectObjects(local.landscape,false)[0]
@@ -471,7 +489,10 @@ const survey=(()=>{
  function pinch(a,b){
   pointer=null
   if(dir||!local||local.life.inside||local.life.talking)return
-  goal=clamp(goal+Math.log(a[2]/b[2])*.65,0,1);start()
+  const amount=Math.log(a[2]/b[2])*.65
+  overflow=amount>0&&goal===1?overflow+amount:0
+  if(overflow>.105){overflow=0;leave();return}
+  goal=clamp(goal+amount,0,1);start()
  }
  return {open,pinch}
 })()

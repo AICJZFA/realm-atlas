@@ -235,7 +235,21 @@ function surveyLand(src,civil){
     if(depth<.001){color=shallows;z+=(-src.baseZ-z)*smooth((1-d)*24)}
     else if(depth<.078)color=t===SNOW?'#bbdce3':'#edd391'
    }
-   if(road&&d<1-1e-7)z=Math.min(z,road.z-(town?.002:span?.018:.008))
+   // Carry the approach grade under both curbs, tapering into the terrain.
+   // Leave bridge spans open beneath the deck and preserve the shared seam.
+   const route=town?.routes[j]
+   if(route?.port&&d<1-1e-7){
+    const apothem=Math.cos(step/2),start=.67/apothem
+    const t=clamp((d-start)/(1-start),0,1)
+    const deck=town.z+.003+((route.port.surface-streetZ)/unit*scale-town.z-.003)*t
+    const offset=Math.abs(u-.5)*d-route.port.width
+    const weight=smooth((d-start+.06)/.06)*smooth((.11-offset)/.07)
+    z+=(deck-.002-z)*weight
+   }
+   if(road&&d<1-1e-7){
+    if(town||ports?.get(edges[j])?.trail===i)z=road.z-.002
+    else z=Math.min(z,road.z-(span?.018:.008))
+   }
   }
   if(stream&&!built&&!roads.sample(x,y)&&t===MOUNTAIN&&!wet(color)&&!b.manual){
    const {frost}=localClimate(src,src.environment(j,u,d),z)

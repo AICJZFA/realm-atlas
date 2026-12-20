@@ -142,6 +142,11 @@ window.phoneUI=(()=>{
  }
  gestures(cv,([x,y,d],[u,v,f])=>{
   spin.pause()
+  if(!$("#survey").open&&!tab&&!placing&&f>d&&(flat?plane.zoom:mag)*f/d>=(flat?15:8)){
+   const hit=globe.pick(u,v)
+   if(hit){panel(false);survey.open(hit.i);return}
+  }
+  if($('#survey').open)return
   if(flat){panPlane(x,y,u,v);zoomPlane(f/d,u,v);return}
   const before=unproject(x,y)
   mag=clamp(mag*f/d,.65,12);r=Math.min(cw*.36,ch*.401)*mag

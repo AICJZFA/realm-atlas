@@ -113,3 +113,15 @@ test('A neutral river with an empty bank has one landing and no saved buildings'
  ctx.world.vacant=[z]
  assert.equal(plan().landings.size,0)
 })
+
+test('Residential villages form an open street and stop at farms or a border',()=>{
+ const {add,plan}=setup()
+ const [a,b,c,d]=near(center)
+ add(center,'village');add(a,'village');add(b,'farm');add(c,'village',1);add(d,'village')
+ const p=plan(),block=p.blocks.get(center)
+ assert.equal(block.layout,'ribbon')
+ assert.equal(block.group.walls,0)
+ assert.equal(block.group.ids.length,3)
+ assert.ok(!p.blocks.has(c)&&!p.blocks.has(b))
+ assert.ok(p.roads.get(center).has(a)&&p.roads.get(center).has(d))
+})

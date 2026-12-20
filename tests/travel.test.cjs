@@ -25,11 +25,18 @@ run(`
  }
 `)
 function checkJoin(a,b,road=false){
- for(let k=0;k<=64;k++){
-  const u=k/64
+ // Probe both curbs as well as the entire seam. Bridge portals have a
+ // different width from city streets and rural exits.
+ const width=road?(a.terrain.ports?.get(b.source.i)?.width??b.terrain.ports?.get(a.source.i)?.width??a.terrain.span.first.width):0
+ const samples=Array.from({length:65},(_,k)=>k/64)
+ if(road){
+  assert.ok(width>=.026&&width<=.036)
+  for(const sign of [-1,1])samples.push(.5+sign*width*.99)
+ }
+ for(const u of samples){
   const l=ctx.edgeSample(a,b.source.i,u),r=ctx.edgeSample(b,a.source.i,1-u)
   assert.ok(l.q.distanceTo(r.q)<1e-6,`mismatched terrain at ${u}: ${l.q.toArray()} vs ${r.q.toArray()}`)
-  if(!road||Math.abs(.5-u)<.075){
+  if(!road||Math.abs(.5-u)<width){
    assert.ok(Math.abs(l.z-r.z)<1e-6,`walking height at ${u}: ${l.z} vs ${r.z}`)
    if(road)assert.ok(l.road&&r.road)
   }

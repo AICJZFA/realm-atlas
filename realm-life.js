@@ -215,7 +215,7 @@ function realmLife(scene,map,model,hardware){
   for(const n of [...items].sort((a,b)=>priority(a)-priority(b))){
    const u=n.pos.clone().project(cam)
    const x=(1+u.x)*innerWidth/2,y=(1-u.y)*innerHeight/2-(n.index===0?36:0)
-   const hide=!!n.house||x<50||y<90||x>innerWidth-125||y>innerHeight-95||used.some(q=>Math.abs(q.x-x)<104&&Math.abs(q.y-y)<26)
+   const hide=!!n.house||used.length>Math.max(3,Math.floor(innerWidth/85))||x<50||y<125||x>innerWidth-125||y>innerHeight-95||used.some(q=>Math.abs(q.x-x)<136&&Math.abs(q.y-y)<42)
    n.label.hidden=hide
    if(!hide){used.push({x,y});n.label.style.left=x+'px';n.label.style.top=y+'px'}
   }

@@ -12,16 +12,22 @@ function planCities(layout,sites,radius,unit,water){
  for(const [id,p] of sites){
   if(!visible(id)||!settled(id))continue
   land.push(id)
-  if(['capital','city','fort','town','market'].includes(p.model)&&!isWater(type(id)))urban.add(id)
+  if(['capital','city','fort','town','market','village'].includes(p.model)&&!isWater(type(id)))urban.add(id)
  }
  for(const first of urban){
   const ids=[first]
   urban.delete(first)
   for(const i of ids)for(const n of edges(i)){
-   if(owner(i)===owner(n)&&urban.delete(n))ids.push(n)
+   if(owner(i)===owner(n)&&urban.has(n)&&
+     (sites.get(i).model==='village')===(sites.get(n).model==='village')&&urban.delete(n))ids.push(n)
   }
   if(!ids.some(i=>rankOf(sites.get(i))>=4)&&ids.length<2)continue
-  const group={ids,bridges:new Set(),gates:0,walls:0,royal:ids.some(i=>sites.get(i).model==='capital')}
+  const group={village:sites.get(first).model==='village',ids,bridges:new Set(),gates:0,walls:0,royal:ids.some(i=>sites.get(i).model==='capital')}
+  // Resolve the district centre before any walkable tiles stream in.
+  const members=new Set(ids)
+  const degree=i=>edges(i).filter(n=>members.has(n)).length
+  const score=i=>rankOf(sites.get(i))*10+degree(i)
+  group.center=ids.reduce((a,b)=>score(a)>score(b)||score(a)===score(b)&&a<b?a:b)
   for(const i of ids)blocks.set(i,{i,group,edges:edges(i)})
  }
  // Grade the streets locally. Three blocks meeting at a corner use exactly
@@ -29,6 +35,12 @@ function planCities(layout,sites,radius,unit,water){
  for(const b of blocks.values()){
   const near=b.edges.filter(n=>blocks.get(n)?.group===b.group)
   const avg=near.reduce((m,n)=>m+radius(n),radius(b.i))/(near.length+1)
+  const through=b.edges.length===6&&near.length===2&&Math.abs(b.edges.indexOf(near[0])-b.edges.indexOf(near[1]))===3
+  if(b.group.ids.length>1){
+   const linear=b.group.village?near.length<3:rankOf(sites.get(b.i))<5&&(near.length===1||through)
+   b.layout=linear?'ribbon':'grid'
+   b.primary=near.includes(b.group.center)?b.group.center:Math.min(...near)
+  }
   b.level=radius(b.i)*.4+avg*.6+unit*.09
   b.outside=b.edges.map(n=>!near.includes(n))
  }
@@ -110,7 +122,7 @@ function planCities(layout,sites,radius,unit,water){
    return crossSection(Math.max(height(i),height(n)),width)
   })
   port(a,path[0],joints[0]);port(z,path.at(-1),joints.at(-1))
-  if(blocks.has(a)&&blocks.has(z)){
+  if(blocks.has(a)&&blocks.has(z)&&blocks.get(a).group.village===blocks.get(z).group.village){
    // Both banks belong to one city. Leave the watercourse open, with
    // quays instead of two more walls along the middle of the city.
    let left=blocks.get(a).group,right=blocks.get(z).group
@@ -135,6 +147,7 @@ function planCities(layout,sites,radius,unit,water){
     if(!b.outside[prev]||b.quay[prev])b.corners[j].turret=false
     continue
    }
+   if(b.group.village)continue
    b.group.walls++
    if(roads.get(b.i)?.has(b.edges[j]))b.group.gates++
   }
@@ -256,14 +269,14 @@ function cityBlock(f,block,site,ports,accent,selected){
      panel(cap(x,0),cap(y,0),cap(y,.07),cap(x,.07),stone)
      panel(cap(x,.07),cap(y,.07),lift(lot(y),.011),lift(lot(x),.011),'#d7c198')
     }
-   }else if(port){
+   }else if(port&&!group.village){
     const p=edge(j,.294,port.level),q=edge(j,.706,port.level)
     wall(a,p,false);wall(p,q,true);wall(q,b,false)
     emit(a,p,ground(.294),stone,.77);emit(b,q,ground(.706),stone,.77)
     panel(p,q,ground(.706),ground(.294),stone,.77)
-   }else wall(a,b,false)
+   }else if(!group.village)wall(a,b,false)
   }
-  if(corners[j].turret)turret(a,.095,.322,group.royal?roof:accent)
+  if(!group.village&&corners[j].turret)turret(a,.095,.322,group.royal?roof:accent)
   if(corners[j].garden){
    column(a,.157,-.127,.163,'#89755c','#7ca250',8)
    for(const [dx,dy,h] of [[0,.045,.353],[.08,-.041,.24],[-.067,-.048,.215]]){

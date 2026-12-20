@@ -21,7 +21,7 @@ function travelWorld(civil){
  // gentle land approach and taper it into a short path on the next tile.
  for(const block of plan.blocks.values()){
   const group=block.group
-  if(group.gates||group.exit)continue
+  if(group.village||group.gates||group.exit)continue
   const options=[]
   for(const id of group.ids){
    const b=plan.blocks.get(id)
@@ -44,9 +44,10 @@ function travelWorld(civil){
  // Overview icons exaggerate widths. Each walking port is shared by both banks.
  for(const [id,links] of plan.roads)for(const [n,gate] of links){
   const rank=Math.max(rankOf(sites.get(id)),rankOf(sites.get(n)))
-  gate.width=gate.trail!==undefined?.076:rank>=4?.084:.078
+  const internal=plan.blocks.has(id)&&plan.blocks.get(id).group===plan.blocks.get(n)?.group
+  gate.width=gate.trail!==undefined?.027:internal?.033:rank>=4?.031:.027
  }
- for(const span of plan.spans.values())span.first.width=span.last.width=.082
+ for(const span of plan.spans.values())span.first.width=span.last.width=.035
  const altitude=i=>(radius(i)-1)/unit*groundScale
  const type=i=>world.tiles[i][0]
  const water=i=>(heights[i]?.level-1)/unit*groundScale||0
@@ -84,7 +85,7 @@ function travelWorld(civil){
    const bridge=plan.spans.get(a)
    const port=civil&&(plan.roads.get(a)?.get(b)||plan.roads.get(b)?.get(a)||
     (bridge?.from===b?bridge.first:bridge?.to===b?bridge.last:null))
-   const lane=port?toStreet(port.surface)-.022:0
+   const lane=port?toStreet(port.surface)-.002:0
    const bank=ma?b:a
    const rise=civil&&(built(a)||built(b))
    let center=ma&&mb?(top(a)+top(b))*.5+(rand(a+b+702)*.23-.17)*groundScale:

@@ -155,7 +155,7 @@ test('Local GLB parser accepts a triangle and rejects external resources',async(
  await assert.rejects(parse(new ArrayBuffer(4)),/GLB/)
 })
 
-test('Forest courtyards leave gaps and both districts can walk to their shared avenue',()=>{
+test('Both ribbon districts can walk to their shared avenue',()=>{
  const pair=run(`(()=>{
   world=sample(true,6);cells=gridFor(6)
   world.terrainSeed=81
@@ -174,16 +174,57 @@ test('Forest courtyards leave gaps and both districts can walk to their shared a
   assert.ok(end)
   const [l,r]=route.sections.at(-1)
   assert.ok(end.distanceTo(l.clone().lerp(r,.5).setZ(0))<1e-8)
-  const j=town.sectors.findIndex(s=>s.green)
-  assert.ok(j>=0)
-  const gap=town.street(town.axes[j]+Math.PI/(2*town.axes.length),.205).setZ(0)
-  assert.ok(town.network.nodes.every(p=>p.distanceTo(gap)>.046))
+  assert.equal(town.layout,'ribbon')
+  assert.ok(town.plots.every(h=>h.front))
   for(const house of town.plots){
    const path=town.network.path(house.door,end)
    assert.ok(path.length,house.key)
    for(let i=1;i<path.length;i++)for(let k=0;k<=24;k++){
     const p=path[i-1].clone().lerp(path[i],k/24)
     assert.ok(!town.walls(p.x,p.y),house.key)
+   }
+  }
+ }
+})
+
+test('Three adjoining districts share a centre, stable plots and supported roads',()=>{
+ const generate=reverse=>run(`(()=>{
+  world=sample(true,6);cells=gridFor(6);world.terrainSeed=3011
+  world.tiles=cells.map(()=>[PLAIN,0,1])
+  const ids=[0,cells[0].near[0].i,cells[0].near[1].i]
+  world.tiles[ids[1]][2]=2
+  world.sites=ids.map((tileId,j)=>({tileId,name:'N'+j,model:j===1?'capital':'city',expand:false}))
+  if(${reverse})world.sites.reverse()
+  clearCivilization()
+  const atlas=travelWorld(true)
+  return ids.map(i=>surveyLand(atlas.tile(i),true))
+ })()`)
+ const towns=generate(false),repeat=generate(true)
+ for(const [j,land] of towns.entries()){
+  const {town,block}=land
+  assert.equal(block.group.center,towns[1].block.i)
+  assert.equal(town.layout,'grid')
+  const addresses=t=>t.plots.map(h=>[h.key,h.center.x,h.center.y])
+  assert.deepEqual(addresses(town),addresses(repeat[j].town))
+  for(const h of town.plots){
+   assert.ok(h.front,h.key)
+   for(const other of town.plots){
+    if(h===other)continue
+    const p=h.coords(other.center.x,other.center.y)
+    assert.ok(Math.abs(p.x)>=h.w+other.w||Math.abs(p.y)>=h.b+other.b,h.key+' / '+other.key)
+   }
+   const path=town.network.path(h.door,town.plazas[0])
+   assert.ok(path.length)
+   for(let k=1;k<path.length;k++)for(let m=0;m<=12;m++){
+    const q=path[k-1].clone().lerp(path[k],m/12)
+    assert.ok(!town.walls(q.x,q.y),h.key)
+   }
+  }
+  for(const r of town.routes.filter(r=>r.internal)){
+   for(const [a,b] of r.sections){
+    assert.ok(Math.abs(a.distanceTo(b)-2*r.width)<1e-6)
+    const p=a.clone().lerp(b,.5),ground=land.floor.sample(p.x,p.y)
+    assert.ok(Math.abs(p.z-ground.z)<.006,'road gap '+(p.z-ground.z))
    }
   }
  }
