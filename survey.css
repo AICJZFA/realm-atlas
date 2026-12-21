@@ -72,3 +72,6 @@ body:has(#survey[open]){overflow:hidden}
 #survey.country #interact,#survey.country .survey-tools{display:none}
 #realmLabels button.landmark{padding:6px 8px;min-height:34px;background:#263324eb;border:1px solid #e0ca87;border-radius:4px;line-height:1.3;font-size:12px}
 #realmLabels button.landmark:hover{color:#30291b;background:#ffe6af}
+
+#survey.quarter #realmLabels,#survey.quarter .survey-tools,#survey.quarter #interact{display:none}
+@media(max-width:400px){.phone #survey .survey-bottom button{padding-inline:.57rem}}

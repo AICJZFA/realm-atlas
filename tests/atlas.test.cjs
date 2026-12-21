@@ -8,6 +8,20 @@ const run=s=>vm.runInContext(s,ctx)
 test('standard world survives seed import, save and has reciprocal travel edges',()=>{
  const w=run('world=validate(JSON.parse(JSON.stringify(naturalPlanet())));cells=gridFor(world.frequency);world')
  assert.equal(w.tiles.length,16002)
+ assert.equal(w.generator,2)
+ assert.equal(run('seedCode(40,world.terrainSeed)'),'RA2-40-0001KFD')
+ assert.equal(run("parseSeed('RA1-40-0001KFD',14).version"),1)
+ assert.throws(()=>run("parseSeed('RA2-14-0001KFD',40)"))
+ assert.equal(w.sites.filter(s=>s.type==='首府').length,5)
+ assert.equal(w.sites.filter(s=>s.model==='village').length,5)
+ const ports=w.sites.filter(s=>s.model==='harbor')
+ assert.equal(ports.length,5)
+ for(const p of ports)assert.ok(run('cells['+p.tileId+'].near.some(n=>world.tiles[n.i][0]===SEA)'))
+ const gorge=run('cells.filter(c=>world.tiles[c.i][0]===PIT)')
+ assert.ok(gorge.length>=6)
+ const visited=new Set([gorge[0]])
+ for(const c of visited)for(const n of c.near)if(gorge.includes(n))visited.add(n)
+ assert.equal(visited.size,gorge.length)
  assert.equal(run('planetAreaKm2(cells.length)'),1600200)
  assert.equal(run('parseSeed(seedCode(40,0),6).f'),40)
  assert.equal(run('planetAreaKm2(3242)'),324.2)
@@ -35,11 +49,22 @@ test('a walking tile covers 100 km² including the pentagons, with normal sized 
   assert.ok(t.places.length>=3)
   if(id!==seat)continue
   const plots=t.town.plots
+  assert.equal(t.town.layout,'quarters')
+  assert.ok(t.town.bridges.length>0)
+  for(const p of t.town.bridges)assert.ok(t.footing(p.x,p.y).road)
+  assert.ok(plots.some(h=>h.form==='market'))
+  assert.ok(plots.some(h=>h.form==='townhouse'))
+  assert.ok(plots.some(h=>h.band==='frontage'))
   assert.ok(plots.some(h=>h.center.length()*run('parcelRadiusM')>2500))
   for(const h of plots){
    const a=frame.toWorld(h.center.x,h.center.y),v=h.p(h.w,0,0),b=frame.toWorld(v.x,v.y)
    assert.ok(a.distanceTo(b)*metres<20)
-   if(h.band==='outpost'){
+   if(h.band==='frontage'){
+    const gate=Number(h.slot.split('/')[1])
+    assert.ok(h.center.distanceTo(t.along(gate,.5,1))<.62)
+    assert.ok(t.town.network.path(h.door,t.town.plazas[0]).length)
+   }
+   if(h.band==='outpost'||h.band==='frontage'){
     assert.ok(Math.abs(t.floor.sample(h.center.x,h.center.y).z-h.center.z)<.002)
     assert.ok(t.footing(h.door.x,h.door.y).road)
    }
@@ -128,5 +153,27 @@ test('expanded terrain can spawn on all biome types without missing ground',()=>
    assert.ok(!t.roofs.sample(x,y))
   }
   assert.ok(t.batches.every(b=>b.pos.every(Number.isFinite)))
+ }
+})
+test('riverside villages and port streets keep the bridge and all entrances accessible',()=>{
+ const data=run(`(()=>{
+  world=sample(true,6);world.expanded=true;cells=gridFor(6)
+  world.tiles=cells.map(()=>[PLAIN,0,1])
+  world.sites=['village','harbor'].map((model,tileId)=>{
+   world.tiles[cells[tileId].near[2].i]=[RIVER,0,1]
+   return {tileId,model,expand:false}
+  })
+  return travelWorld(true)
+ })()`)
+ for(const [i,layout] of ['village','ribbon'].entries()){
+  const t=ctx.surveyLand(data.tile(i),true),town=t.town
+  assert.equal(town.layout,layout)
+  assert.ok(town.canal.length && town.bridges.length)
+  assert.ok(town.canal.some(p=>t.footing(p.x,p.y).wet))
+  for(const h of town.plots){
+   assert.ok(t.footing(h.front.x,h.front.y).road)
+   assert.ok(!town.walls(h.door.x,h.door.y))
+   assert.ok(town.network.path(h.door,town.plazas[0]).length)
+  }
  }
 })

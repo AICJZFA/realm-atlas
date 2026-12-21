@@ -3,14 +3,15 @@
 // Globe-space continental shelves and mountain belts, with seeded coast
 // erosion. The same relief is sampled at all five grid resolutions.
 // A seed describes the initial world only. No player data is embedded.
-function seedCode(f,seed,version=1){
+const seedVersion=f=>f===40?2:1
+function seedCode(f,seed,version=seedVersion(f)){
  return 'RA'+version+'-'+f+'-'+seed.toString(36).toUpperCase().padStart(7,'0')
 }
 function parseSeed(raw,f){
  const text=raw.trim().normalize('NFC')
  if(!text||text.length>80)throw Error('请输入数字、文字或完整世界码')
- const m=/^RA([01])-(0|6|10|14|18|40)-([A-Z0-9]{7})$/i.exec(text)
- let seed,version=1
+ const m=/^RA([012])-(0|6|10|14|18|40)-([A-Z0-9]{7})$/i.exec(text)
+ let seed,version=seedVersion(f)
  if(m){version=+m[1];f=+m[2];seed=parseInt(m[3],36)}
  else if(/^RA\d+-/i.test(text))throw Error('世界码的版本、规格或长度有误')
  else if(/^\d+$/.test(text))seed=Number(text)
@@ -18,10 +19,11 @@ function parseSeed(raw,f){
   seed=2166136261
   for(const c of text)seed=Math.imul(seed^c.codePointAt(0),16777619)>>>0
  }
+ if(version===2&&f!==40)throw Error('RA2 适用于 16,002 块标准冒险星球')
  if(seed>4294967295||!sizes.includes(f))throw Error('数字种子范围为 0 至 4294967295')
  return {seed,f,version,code:seedCode(f,seed,version)}
 }
-function naturalPlanet(f=40,seed=defaultTerrainSeed,version=1){
+function naturalPlanet(f=40,seed=defaultTerrainSeed,version=seedVersion(f)){
  const planet=sample(true,f),grid=gridFor(f),n=grid.length
  planet.terrainSeed=seed;planet.name='岚海星'
  if(version)planet.generator=version
@@ -31,20 +33,26 @@ function naturalPlanet(f=40,seed=defaultTerrainSeed,version=1){
   const p=direction({lat,lon})
   return version?p.applyEuler(rotation):p
  }
+ // RA2 joins the western and eastern shelves around an inland range.
+ // Keep the original mask and drainage rules for explicit RA0 / RA1 codes.
+ const mainland=version===2
  const masses=[
   [43,-60,33],[35,-20,30],[10,-49,26],[11,-79,12],[62,-94,13],
   [-21,-7,26],[-39,-28,23],[-56,-37,13],[-17,23,10],
   [15,63,30],[38,93,35],[51,133,21],[0,105,13],[18,33,12],
   [-25,82,15],[-41,103,21],[-44,125,13],[-18,130,7],
   [22,-159,23],[-7,-135,28],[-34,-116,19],[-45,-94,13],[52,176,11],
-  [-83,156,19],[-75,-166,15],[-73,8,10]
+  [-83,156,19],[-75,-166,15],[-73,8,10],
+  ...(mainland?[[22,-48,41],[32,-4,38],[-2,-18,34],[14,25,33],[20,56,35],
+   [34,87,31],[-18,72,27],[-40,99,26],[-38,-43,17],[54,12,14]]:[])
  ].map(([lat,lon,r],i)=>[point([lat,lon]),2*Math.sin(r*.825*deg/2)*(version?.78+.44*roll(40+i):1)])
  const chains=[
   [[63,-74],[48,-59],[39,-50],[33,-28],[25,-17],[11,-21]],
   [[37,-75],[18,-63],[-3,-59]], [[-12,-13],[-30,-25],[-47,-34],[-59,-36]],
   [[14,43],[17,62],[30,79],[47,99],[51,132]],
   [[-20,79],[-36,94],[-47,106]],[[31,-158],[11,-154],[-6,-140],[-25,-118],[-42,-96]],
-  [[-71,-163],[-77,155]]
+  [[-71,-163],[-77,155]],
+  ...(mainland?[[[25,-17],[34,2],[28,19],[14,43]],[[28,19],[9,7],[-12,-13]]]:[])
  ].flatMap(path=>path.slice(1).map((pt,j)=>{
   const a=point(path[j]),v=point(pt).sub(a)
   return {a,v,len:v.lengthSq()}
@@ -116,16 +124,17 @@ function naturalPlanet(f=40,seed=defaultTerrainSeed,version=1){
    if(!changed)break
   }
  }
- carveDrainage(land,raster,n)
+ carveDrainage(land,raster,n,mainland)
  for(const c of raster)planet.tiles[c.i]=[c.type,-1,c.h]
- settlePlanet(planet,grid,raster)
+ if(mainland)settleBasins(planet,grid,raster)
+ else settlePlanet(planet,grid,raster)
  return planet
 }
 
 
 // Priority flood from all coasts; a parent is always lower by at least one
 // height increment. Accumulation runs in reverse spill order.
-function carveDrainage(land,raster,n){
+function carveDrainage(land,raster,n,mainland){
  const queue=land.filter(c=>c.coast===1),ordered=[]
  for(const c of queue)c.spill=c.h
  while(queue.length){
@@ -189,6 +198,25 @@ function carveDrainage(land,raster,n){
  for(const first of gorges.sort((a,b)=>b.h-a.h)){
   const pair=first.links.map(j=>raster[j]).find(c=>[SAND,PLAIN].includes(c.type)&&c.rain<0&&c.h<=first.h&&first.h-c.h<1.4)
   if(!pair)continue
+  if(mainland){
+   // Follow a dry fault through the foothills, without cutting across a
+   // channel, climbing a ridge or doubling back into an earlier bend.
+   const fault=[first,pair]
+   while(fault.length<18){
+    const prev=fault.at(-2),last=fault.at(-1),N=last.links.length
+    const incoming=last.links.indexOf(prev.i)
+    const choices=last.links.map((id,k)=>({cell:raster[id],bend:Math.abs((k-incoming+N)%N-N/2)}))
+     .filter(({cell:c,bend})=>bend<=1&&[SAND,PLAIN,FOREST].includes(c.type)&&c.coast>1&&
+      c.h<=last.h+.25&&!c.channel&&!fault.some(v=>v!==last&&v.links.includes(c.i)))
+    const score=({cell:c,bend})=>bend*.28+c.rain+.5*Math.abs(c.h-last.h)
+    choices.sort((a,b)=>score(a)-score(b))
+    if(!choices.length)break
+    fault.push(choices[0].cell)
+   }
+   if(fault.length<6)continue
+   for(const c of fault)c.type=PIT
+   break
+  }
   const end=pair.links.map(j=>raster[j]).find(c=>c!==first&&[SAND,PLAIN].includes(c.type)&&c.rain<0&&c.h<=pair.h&&pair.h-c.h<1.3)
   if(end)end.type=PIT
   pair.type=first.type=PIT;break
@@ -219,4 +247,77 @@ function settlePlanet(planet,grid,raster){
   d.owner=c.owner;queue.push(d)
  }
  for(const c of queue)planet.tiles[c.i][1]=c.owner
+}
+
+// Found the five seats on the same connected mainland. Crossing a high
+// pass, canyon or river is more costly than following a lowland valley.
+function settleBasins(planet,grid,raster){
+ const seen=new Set()
+ let mainland=[]
+ for(const cell of raster){
+  if(cell.type===SEA||seen.has(cell))continue
+  const part=[cell];seen.add(cell)
+  for(const c of part)for(const j of c.links){
+   const n=raster[j]
+   if(n.type!==SEA&&!seen.has(n)){seen.add(n);part.push(n)}
+  }
+  if(part.length>mainland.length)mainland=part
+ }
+ const fields=mainland.filter(c=>(c.type===PLAIN||c.type===FOREST)&&c.h<4.3&&c.region.latitude<67)
+ for(const c of fields){
+  const near=c.links.map(i=>raster[i])
+  c.river=near.some(n=>n.type===RIVER)
+  c.seaside=near.some(n=>n.type===SEA)
+  c.arable=near.filter(n=>[PLAIN,FOREST].includes(n.type)&&Math.abs(c.h-n.h)<.65).length
+ }
+ const used=[],seats=[]
+ function choose(candidates,score){
+  let best,value=-Infinity
+  for(const c of candidates){
+   const v=score(c)
+   if(v>value){value=v;best=c}
+  }
+  return best
+ }
+ const distance=(a,b)=>grid[a.i].axis.distanceTo(grid[b.i].axis)
+ const nearest=c=>Math.min(...used.map(n=>distance(c,n)))
+ function add(c,name,model,type,note){
+  used.push(c)
+  planet.sites.push({name,tileId:c.i,model,type,note,weather:'晴',level:1})
+ }
+ const names=['苍岚城','北湾城','绯岩城','青屿城','金沙城']
+ for(const [i,country] of planet.countries.entries()){
+  const c=choose(fields.filter(c=>!used.includes(c)),c=>
+   (i?nearest(c):-.32*grid[c.i].axis.distanceTo(direction({lat:25,lon:-22})))+
+   (c.river?.21:c.seaside?.12:0)+.035*c.arable-.028*c.h+(c.type===PLAIN?.06:0))
+  if(!c)break
+  add(c,names[i],i?'city':'capital','首府',country.name+'的行政中心。')
+  seats.push(c);c.owner=i;c.cost=0
+ }
+ // Non-negative integer costs fit a sparse bucket queue. A tie retains
+ // the first arrival, in seed-stable seat and edge order.
+ const buckets=[seats]
+ for(let k=0;k<buckets.length;k++)for(const c of buckets[k]||[]){
+  if(c.cost!==k)continue
+  planet.tiles[c.i][1]=c.owner
+  for(const j of c.links){
+   const d=raster[j]
+   if(d.type===SEA)continue
+   const barrier=t=>isHot(t)||t===PIT?12:t===MOUNTAIN?9:isWater(t)?6:t===FOREST?1:0
+   const cost=k+5+Math.round(Math.abs(c.h-d.h)*6)+barrier(c.type)+barrier(d.type)
+   if(cost>=(d.cost??Infinity))continue
+   d.cost=cost;d.owner=c.owner
+   ;(buckets[cost]??=[]).push(d)
+  }
+ }
+ // A port and a farming village can develop apart from the capital's
+ // two automatic suburban rings. Leave isolated islands unclaimed.
+ for(const [i,seat] of seats.entries()){
+  const region=fields.filter(c=>c.owner===i)
+  const value=c=>.13*c.arable+(c.type===PLAIN?.14:0)-.045*c.h-.46*distance(c,seat)
+  const port=choose(region.filter(c=>c.seaside&&nearest(c)>.12),c=>value(c)+(c.river?.25:0))
+  if(port)add(port,['白帆港','霜潮港','红礁港','青藤港','琥珀港'][i],'harbor','港口','沿海仓栈与码头。')
+  const village=choose(region.filter(c=>nearest(c)>.11),c=>value(c)+(c.river?2:0))
+  if(village)add(village,['樱露村','白桦村','暮谷村','榉溪村','穗风村'][i],'village','村落',village.river?'沿河耕种的农户在桥边集市交易。':'村民沿乡道开垦田地。')
+ }
 }

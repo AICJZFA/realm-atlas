@@ -583,9 +583,9 @@ $('#project').onclick=()=>{
   seed.setCustomValidity('')
   try{
    const parsed=parseSeed(seed.value,+density.value)
-   if(natural&&/^RA[01]-/i.test(seed.value.trim()))density.value=parsed.f
+   if(natural&&/^RA[012]-/i.test(seed.value.trim()))density.value=parsed.f
    const v=natural?parsed.version:restore?backup.generator:world.generator
-   code.textContent=seedCode(+density.value,parsed.seed,v===1?1:0)
+   code.textContent=seedCode(+density.value,parsed.seed,v??0)
    copy.disabled=false
   }catch(e){seed.setCustomValidity(e.message);code.textContent=e.message;copy.disabled=true}
  }
@@ -607,8 +607,8 @@ $('#project').onclick=()=>{
   preview()
  }
  density.onchange=()=>{
-  if(/^RA[01]-/i.test(seed.value.trim())){
-   try{const p=parseSeed(seed.value,+density.value);seed.value=seedCode(+density.value,p.seed,p.version)}catch{}
+  if(/^RA[012]-/i.test(seed.value.trim())){
+   try{const p=parseSeed(seed.value,+density.value);seed.value=seedCode(+density.value,p.seed,p.version===2?seedVersion(+density.value):p.version)}catch{}
   }
   preview()
  }
@@ -619,7 +619,7 @@ $('#project').onclick=()=>{
   name.disabled=density.disabled=seed.disabled=randomize.disabled=restore||expand
   name.value=restore?backup.name:mode==='natural'?'岚海星':mode==='same'||expand?world.name:mode==='empty'?'未命名星球':'晨曦群岛'
   seed.value=restore?backup.terrainSeed:mode==='same'||expand?world.terrainSeed:defaultTerrainSeed
-  if(mode==='natural'&&world.generator===1)seed.value=world.terrainSeed
+  if(mode==='natural'&&world.generator>=1)seed.value=world.terrainSeed
   for(const option of density.options)option.disabled=mode==='same'&&(+option.value===40)!==(world.frequency===40)
   density.value=restore?backup.frequency:mode==='natural'||mode==='empty'?40:mode==='demo'?14:world.frequency
   source.dataset.last=mode;preview()

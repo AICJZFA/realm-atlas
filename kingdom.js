@@ -26,7 +26,8 @@ function borough(ctx){
   const green=city&&rank<5&&!gate&&(coast||slope>1||t===FOREST||zone==='居住区')
   return {internal,green,id,gate,coast,slope,zone,depth:coast?-.024:slope>1?-.016:gate?.012:.02*(roll(71+j)-.5)}
  })
- const layout=block?.layout
+ const wide=!!ctx.outskirts
+ const layout=wide?(rank<=2?'village':rank===3||block?.layout==='ribbon'?'ribbon':'quarters'):block?.layout
  const radii=layout?[]:city?[.205,.425,.65]:[.425]
  const origin=Math.atan2(along(0,.5,1).y,along(0,.5,1).x)
  function radius(a,d){
@@ -51,7 +52,10 @@ function borough(ctx){
   }
  }
  const axes=[]
- const grid=layout&&blockStreets(layout,origin+joints.indexOf(block.primary)*tau/N,z,lane,plazas,roll)
+ const preferred=block?.primary??joints.find(id=>ports?.has(id))
+ const bearing=origin+joints.indexOf(preferred)*tau/N
+ const grid=wide?quarterStreets({...ctx,post},layout,bearing,z,lane,plazas,roll):
+  layout&&blockStreets(layout,bearing,z,lane,plazas,roll)
  function post(base,w,h,height,col,top=w,n=6){
   const q=(j,d,z)=>base.clone().add(V(d*Math.cos(tau*j/n),d*Math.sin(tau*j/n),z))
   for(let k=0;k<n;k++){
@@ -110,7 +114,7 @@ function borough(ctx){
     post(light,.006,.033,.009,'#ffd488')
     post(light,.008,.042,.009,'#37505a',0)
    }
-   if(grid&&(sector.internal||sectors[(j+s+N)%N].internal))continue
+   if(wide||grid&&(sector.internal||sectors[(j+s+N)%N].internal))continue
    for(let k=0;k<5;k++){
     const tree=grid?place(a+s*(.25+r()*.23),.69+r()*.068):place(a+s*(.23+.065*k),.735+r()*.035)
     const size=.026+r()*.036
@@ -147,11 +151,13 @@ function borough(ctx){
   }
  }
  // Plan all secondary streets before testing individual footprints.
- const frontages=grid?sharedStreets(routes,grid,z,lane,block,unit,rank):[]
+ const frontages=grid&&!wide?sharedStreets(routes,grid,z,lane,block,unit,rank):[]
  if(grid)grid.finish()
+ const capacity=grid?.capacity
  const names=['银鹿旅店','熔星铁匠铺','月桂药房','烛塔书院','橡木商行','晨曦礼拜堂','风车面包坊','渡鸦公会','白桦裁缝铺','远行者驿站']
  const roofColors=['#8a4434','#a95137','#3b5969','#615070','#577471']
  function house(a,d,side,name,slot,role="home",keep=false,parcel=null){
+  if(wide&&!keep&&!parcel&&!grid.remaining)return
   const band=slot.split('/')[0],j=Number(slot.split('/')[1])||0
   const adjacent=world.tiles[joints[j]]
   const hazard=isWater(adjacent[0])||Math.abs(adjacent[2]-world.tiles[site.tileId][2])>1
@@ -178,8 +184,8 @@ function borough(ctx){
    }
   }
   const center=lot?lot.center:place(a,d),u=V(-Math.sin(a)*side,Math.cos(a)*side),v=V(Math.cos(a)*side,Math.sin(a)*side)
-  const w=keep?.068:band==='court'?.029:.032+roll(salt+2)*.007
-  const b=keep?.054:band==='court'?.025:.031
+  const w=keep?.068:wide?.031+roll(salt+2)*.004:band==='court'?.029:.032+roll(salt+2)*.007
+  const b=keep?.054:wide?.029:band==='court'?.025:.031
   const h=keep?.09:city&&(role==='academy'||band==='estate'||roll(salt+3)>.38)?.052:.031
   const p=(x,y,t)=>center.clone().addScaledVector(u,x).addScaledVector(v,y).add(V(0,0,t))
   const coords=(x,y)=>({x:(x-center.x)*u.x+(y-center.y)*u.y,y:(x-center.x)*v.x+(y-center.y)*v.y})
@@ -193,7 +199,14 @@ function borough(ctx){
    plot.host.name=craft+'掌柜'
   }
   const color=keep?'#294968':profile==='nordic'?'#445562':profile==='adobe'?'#c8804b':roofColors[Math.floor(roll(salt+4)*roofColors.length)]
-  const view={props,roads,quad,post,color}
+  // Architectural choices follow the address, never the drawing order.
+  let token=world.terrainSeed^site.tileId
+  for(const ch of slot)token=hash32(token^ch.charCodeAt(0))
+  const farm=!city||lot?.zone?.endsWith('庄园')
+  const form=keep?'hall':role==='academy'?'spire':plot.shop?'market':
+   farm?(token%2?'cottage':'gable'):band==='estate'||token%3===1?'hip':token%3?'gable':'townhouse'
+  const view={props,roads,quad,post,color,form,token,farm}
+  plot.form=form
   const first=props.pos.length
   plot.applyPose=realmViews.house(plot,view)
   if(typeof plot.applyPose!=='function')plot.applyPose=timberHouse(plot,view)
@@ -225,12 +238,13 @@ function borough(ctx){
   }
  }
  // More connections support infill. Keep all legacy slots and their order.
- const satellite=grid&&block.group.center!==site.tileId
+ const satellite=grid&&block&&block.group.center!==site.tileId
  house(axes[0],0,1,satellite?'街区会馆':['','猎人营房','领主庄园','镇议事厅','城堡大厅','王宫正殿'][rank],"keep","keep",true)
  if(grid){
   const connections=sectors.filter(s=>s.internal).length
   const hazards=sectors.filter(s=>s.coast||s.slope>1).length
-  const target=Math.min(grid.capacity,rank*7+connections*4+(satellite?0:5)-hazards*2)
+  const target=Math.min(capacity,wide?[0,11,22,38,60,82][rank]+connections*2-hazards:
+   rank*7+connections*4+(satellite?0:5)-hazards*2)
   for(let k=0;plots.length<target;k++)house(0,.33,1,'街坊住宅 · '+(k+1),'infill/0/'+k)
  }
  for(const lot of frontages){
@@ -244,6 +258,7 @@ function borough(ctx){
   house(0,0,1,lot.name,lot.slot,lot.shop?'shop':'home',false,lot)
   plots.at(-1).zone=lot.zone
  }
+ const grove=wide?grid.gardens(plots):[]
  for(const route of routes)if(route.port?.extension)route.sections.push(...route.port.extension)
  const jobs=['巡城卫士','炼金师','商旅','吟游诗人','信使','林地法师','铁匠','牧羊人']
  for(let k=0;k<rank*3+3;k++){
@@ -251,11 +266,16 @@ function borough(ctx){
   locals.push({kind:'npc',key:site.tileId+'/citizen/'+k,id,name:['艾琳','洛恩','芙蕾','塞拉','罗兰','诺尔','伊莎','莱奥','希尔','米拉','奥瑞','卡尔','塔莎','芬恩','雅拉','尤恩','薇拉','戴恩'][k],job:jobs[k%8],a:axes[0]+tau*k/(rank*3+3),d:city&&k%3===2?.65:.425})
  }
  function walls(x,y,margin=.002){
-  for(const house of plots)if(Realm.blocked(house,house.coords(x,y),margin))return true
+  for(const house of plots){
+   if(Math.abs(x-house.center.x)>.10+margin||Math.abs(y-house.center.y)>.10+margin)continue
+   if(Realm.blocked(house,house.coords(x,y),margin))return true
+  }
+  for(const p of grove)if((x-p.x)**2+(y-p.y)**2<(.004+margin)**2)return true
   return false
  }
- const network=streetNetwork(street,links,radii,walls,paved,routes,grid)
- return {layout:layout||"radial",plots,locals,z,axes,walls,routes,profile,city,network,street,sectors,plazas}
+ const blocked=wide?(x,y)=>walls(x,y)||grid.onWater(V(x,y))&&!roads.sample(x,y):walls
+ const network=streetNetwork(street,links,radii,blocked,paved,routes,grid)
+ return {canal:grid?.canal,bridges:grid?.bridges,onWater:grid?.onWater,layout:layout||"radial",plots,locals,z,axes,walls,routes,profile,city,network,street,sectors,plazas}
 }
 
 // Approximate local climate, in metres and degrees Celsius. Slope is rise/run.
@@ -495,4 +515,223 @@ function vacantFrontage(lot,plots,roads){
                   center.y+x*Math.cos(angle)+y*Math.sin(angle)))return false
  }
  return true
+}
+
+// Full-size settlements. Lay down the street graph first, then split its
+// frontages into addressable lots. All lengths are in walking model units.
+function quarterStreets(ctx,layout,angle,z,lane,plazas,roll){
+ const {props,site}=ctx
+ const rank=rankOf(site),rural=rank<3,ribbon=layout==='ribbon'
+ const water=ctx.joints.some(i=>isWater(world.tiles[i][0]))
+ const X=V(Math.cos(angle),Math.sin(angle)),Y=V(-X.y,X.x)
+ const point=(x,y,h=0)=>V(0,0,z+h).addScaledVector(X,x).addScaledVector(Y,y)
+ const nodes=[],edges=[],streets=[],lots=[],canal=[],bridges=[],fields=[]
+ const node=p=>nodes.push(p)-1
+ function road(a,b,width,order=1){
+  streets.push({a:nodes[a],b:nodes[b],start:a,end:b,width,order})
+ }
+ // A meandering millrace, with a wider turning basin beside the wharf.
+ // Its banks and each crossing are sampled from this same line.
+ const riverX=y=>(rural?-.145:-.326)+Math.sin(y*7+roll(660)*6)*.034+y*(rural?.14:.048)
+ const port=site.model==='harbor'
+ const riverEnd=1.22
+ function bankWidth(y){
+  const pool=Math.exp(-(((Math.abs(y)-1.015)/.162)**2))
+  const inlet=clamp((y-.28)*3.8,0,1)
+  const width=.039+.008*Math.cos(y*9)+.095*pool+(port?.057:.017)*inlet
+  const bay=port&&y>.58?.245*Math.sin(pi*(y-.58)/(riverEnd-.58)):0
+  return (width+bay)*Math.sqrt(clamp((riverEnd-Math.abs(y))/.116,0,1))
+ }
+ const onWater=(p,pad=0)=>{
+  const y=p.dot(Y)
+  return water&&Math.abs(y)<riverEnd+pad&&Math.abs(p.dot(X)-riverX(y))<bankWidth(y)+pad
+ }
+ function strip(a,b,width,height,color,field){
+  const v=V(a.y-b.y,b.x-a.x).normalize().multiplyScalar(width)
+  const at=(p,s)=>p.clone().addScaledVector(v,s).setZ(z+height)
+  const l=at(a,-1),r=at(a,1),u=at(b,1),v2=at(b,-1)
+  if(field)lane(l,r,u,v2,color)
+  else props.quad(l,r,u,v2,color)
+ }
+ if(water){
+  let prev
+  for(let k=0;k<=104;k++){
+   const y=(k/52-1)*riverEnd,x=riverX(y),w=bankWidth(y)
+   const row=[-w-.014,-w,-w*.73,w*.73,w,w+.014].map(d=>point(x+d,y,.0003))
+   if(prev)for(let j=0;j<5;j++){
+    const color=['#d2be8c','#60bdb3','#318fa6','#60bdb3','#d2be8c'][j]
+    props.quad(prev[j],prev[j+1],row[j+1],row[j],color,1+.028*Math.sin(k))
+   }
+   if(k%3===1&&w>.035){
+    const x0=x+(roll(3210+k)-.5)*w,length=.009+roll(3510+k)*.028
+    strip(point(x0-length,y),point(x0+length,y+.002),.001,.00055,'#86ced1',false)
+   }
+   prev=row;canal.push(point(x,y))
+  }
+  if(!rural){
+   for(const y of (port?[.41,.52,.63,.73]:[.385,.55])){
+    const x=riverX(y),w=bankWidth(y)
+    const end=x+Math.min(w*.36,.08)
+    strip(point(x-w-.018,y),point(end,y),.012,.0011,'#93613c',true)
+    for(let d=x-w;d<end;d+=.011)strip(point(d,y-.012),point(d,y+.012),.0048,.0014,'#bc8651',false)
+    for(const sign of [-1,1])for(const d of [x-w,end])ctx.post(point(d,y+sign*.011),.003,-.001,.016,'#724935',.003,5)
+   }
+  }
+ }
+ // Ribbons follow a single through street. In town the cross streets
+ // alternate between through routes and short lanes around courtyards.
+ const rows=rural?[0]:ribbon?[-.29,0,.29]:[-.45,-.226,0,.228,.45]
+ const cols=rural?[-.57,-.32,-.02,.26,.56]:ribbon?[-.55,-.18,.18,.55]:[-.49,-.173,.165,.49]
+ const main=rows.indexOf(0),phase=roll(703)*2*pi
+ const junction=rows.map((y,j)=>cols.map((x,i)=>{
+  const bend=Math.sin(5*x+phase)*(rural?.09:ribbon?.049:.026)
+  const a=x+(roll(800+j*11+i)-.5)*.04+.06*y
+  const b=y+bend+(roll(900+j*11+i)-.5)*(rural?.06:.026)
+  const id=node(point(a,b))
+  if(i===1||j===main&&i===2)plazas.push(nodes[id])
+  return id
+ }))
+ for(const [j,row] of junction.entries())for(let i=0;i<row.length;i++){
+  if(i)road(row[i-1],row[i],j===main?(rural?.017:.023):.012,j===main?0:1)
+  if(j&&(!i||i===row.length-1||i===1||j%3!==1))road(junction[j-1][i],row[i],.011,2)
+ }
+ if(rural){
+  for(const [i,sign] of [[1,1],[2,-1],[3,1],[1,-1]]){
+   const a=junction[0][i],p=nodes[a]
+   const b=node(p.clone().addScaledVector(X,(roll(330+i+sign*3)-.5)*.085).addScaledVector(Y,sign*(.335+.092*roll(100+i))))
+   road(a,b,.009,1)
+  }
+ }
+ const entrances=nodes.map((p,i)=>i)
+ function connect(a,width){
+  const dest=V(.67*Math.cos(a),.67*Math.sin(a),z),end=node(dest)
+  const nearest=entrances.reduce((i,k)=>nodes[i].distanceToSquared(dest)<nodes[k].distanceToSquared(dest)?i:k)
+  road(nearest,end,width,3)
+  return end
+ }
+ const lineDistance=(p,a,b)=>{
+  const v=b.clone().sub(a),t=clamp(p.clone().sub(a).dot(v)/v.lengthSq(),0,1)
+  return v.multiplyScalar(t).add(a).distanceTo(p)
+ }
+ function finish(){
+  // Split the walking graph at regular stops so a front door can reach
+  // a street without routing a path through the corner of a nearby house.
+  const cross=new Map()
+  for(const s of streets){
+   const {a,b,width,order}=s,length=a.distanceTo(b),steps=Math.ceil(length/.026)
+   let last=s.start
+   for(let k=1;k<=steps;k++){
+    const next=k===steps?s.end:node(a.clone().lerp(b,k/steps))
+    const middle=nodes[last].clone().lerp(nodes[next],.5)
+    const bridge=onWater(middle,.016)
+    if(bridge){
+     bridges.push(middle)
+     const side=V(a.y-b.y,b.x-a.x).normalize()
+     for(const sign of [-1,1]){
+      const edge=p=>p.clone().addScaledVector(side,sign*(width-.001))
+      strip(edge(nodes[last]),edge(nodes[next]),.0018,.004,'#855238',false)
+      if(k%2===0)ctx.post(edge(nodes[next]),.0025,.001,.014,'#6c412d',.0025,5)
+     }
+    }
+    const color=bridge?k%2?'#b9804e':'#c99157':order===0||order===3?'#efcf92':rural?'#d7b779':'#dfbf92'
+    strip(nodes[last],nodes[next],width,order===3?.003:order===0?.0026:.002,color,true)
+    edges.push([last,next]);last=next
+   }
+   for(const p of [a,b])cross.set(p,Math.max(cross.get(p)||0,width))
+  }
+  // Cap only the actual carriageway. A small cobbled square surrounds
+  // the hall, with the same walkable surface as its approaches.
+  for(const [p,width] of cross){
+   const r=p===plazas[main]?Math.max(width,rural?.025:.037):width
+   const rim=k=>p.clone().add(V(Math.cos(k*pi/6)*r,Math.sin(k*pi/6)*r,.0031))
+   for(let k=0;k<12;k+=2)lane(p.clone().setZ(z+.0031),rim(k),rim(k+1),rim(k+2),onWater(p)?'#bf8751':width>.016?'#efcf92':rural?'#d7b779':'#dfbf92')
+  }
+  // Assign the hall first and reserve the space taken by its two towers.
+  // The projected half extents include eaves and room to open the door.
+  const sorted=streets.slice().sort((a,b)=>a.order-b.order||a.a.lengthSq()-b.a.lengthSq())
+  function candidate(s,at,sign,hall){
+   const tangent=s.b.clone().sub(s.a).normalize(),front=s.a.clone().addScaledVector(tangent,at)
+   const side=V(-tangent.y,tangent.x).multiplyScalar(sign)
+   const setback=hall?.087:rural?.07+roll(1001+lots.length)*.028:.064+roll(1140+lots.length)*.006
+   const center=front.clone().addScaledVector(side,setback)
+   const w=hall?.095:.041,b=hall?.061:.037
+   if(ctx.roads.sample(center.x,center.y)||Math.hypot(center.x,center.y)>.738||onWater(center,w+.018)||onWater(front,.015))return
+   for(const other of streets){
+    if(other===s)continue
+    const clearance=other.width+(hall?.09:.05)
+    if(lineDistance(center,other.a,other.b)<clearance)return
+   }
+   for(const lot of lots){
+    const delta=center.clone().sub(lot.center)
+    const separated=[tangent,side,lot.tangent,lot.side].some(axis=>
+     Math.abs(delta.dot(axis))>=w*Math.abs(axis.dot(tangent))+b*Math.abs(axis.dot(side))+
+       lot.w*Math.abs(axis.dot(lot.tangent))+lot.b*Math.abs(axis.dot(lot.side)))
+    if(!separated)return
+   }
+   const angle=Math.atan2(-side.y,-side.x)
+   lots.push({center,angle,setback,tangent,side,w,b,priority:s.order*.19+roll(1600+lots.length)*.42+Math.hypot(center.x,center.y)*.28})
+   return true
+  }
+  for(const s of sorted){
+   const half=s.a.distanceTo(s.b)/2
+   if(candidate(s,half,1,true)||candidate(s,half,-1,true))break
+  }
+  for(const s of sorted){
+   const length=s.a.distanceTo(s.b)
+   const count=Math.floor((length-(rural?.047:.079))/(rural?.097:.085))
+   for(const sign of [-1,1])for(let i=0;i<count;i++){
+    candidate(s,length/2+(i-(count-1)/2)*(rural?.097:.085),sign,false)
+   }
+  }
+  hall=lots.shift()
+  lots.sort((a,b)=>a.priority-b.priority)
+  // On the village outskirts, fit strips of crops between side lanes
+  // and leave space at the banks for the towpath.
+  if(rural||ribbon&&!port){
+   for(const sign of [-1,1])for(let i=0;i<5;i++){
+    const x=(i-2)*.217,y=sign*(rural?.45:.52)+.043*Math.sin(i+phase)
+    const center=point(x,y)
+    if(onWater(center,.137)||streets.some(s=>lineDistance(center,s.a,s.b)<.144)||
+     [...lots,hall].some(l=>l&&center.distanceTo(l.center)<.17))continue
+    fields.push(center)
+    const p=(a,b)=>point(x+a+.14*b,y+b+.078*a,.0004)
+    const crop=['#e0b55a','#b7b952','#9eba52','#d39746'][Math.floor(roll(299+i*2+sign)*4)]
+    const edge=(u,sign)=>sign*(.074+.016*Math.sin(16*u+i))
+    for(let m=0;m<11;m++){
+     const u=-.089+m*.016,v=u+.015
+     props.quad(p(u,edge(u,-1)),p(v,edge(v,-1)),p(v,edge(v,1)),p(u,edge(u,1)),crop,m%2?1:.9)
+    }
+   }
+  }
+ }
+ // Reserve vegetation only on unused ground, after the final gate
+ // approaches, door paths, and field boundaries are known.
+ function gardens(plots){
+  const homes=plots.filter(h=>Math.hypot(h.center.x,h.center.y)<1)
+  const trees=[]
+  const clear=(x,y)=>!ctx.roads.sample(x,y)&&!ctx.roofs.sample(x,y)
+  for(let k=0;k<(rural?660:410);k++){
+   const a=roll(8110+k)*pi*2,r=Math.sqrt(roll(9450+k))*.963
+   const p=point(r*Math.cos(a),r*Math.sin(a))
+   const x=p.x,y=p.y
+   if(!clear(x,y)||onWater(p,.036)||fields.some(f=>f.distanceTo(p)<.14))continue
+   if(!rural&&r<.59&&roll(7600+k)>.25)continue
+   if(streets.some(s=>lineDistance(p,s.a,s.b)<s.width+.048))continue
+   if(homes.some(h=>p.distanceTo(h.center)<(h.keep?.145:.093))||trees.some(q=>q.distanceTo(p)<.074))continue
+   if(!clear(x+.045,y)||!clear(x-.045,y)||!clear(x,y+.045)||!clear(x,y-.045))continue
+   const size=.021+roll(6100+k)*.028
+   if(Math.abs(r-.87)<.04&&!rural)continue
+   const floor=ctx.floor.sample(x,y)
+   if(!floor||Math.abs(floor.z-z)>.003)continue
+   trees.push(p)
+   ctx.post(p,.004,-.003,size*1.4,'#744b30',.004,5)
+   const color=['#386645','#587e42','#81a54c','#457848'][k%4]
+   ctx.post(p,size*.73,size*.77,size*.47,color,size,7)
+   ctx.post(p,size,size*1.24,size*.75,color,size*.38,7)
+  }
+  return trees
+ }
+ let hall
+ return {nodes,edges,connect,finish,canal,bridges,onWater,gardens,
+  get remaining(){return lots.length},get capacity(){return lots.length+1},lot:keep=>keep?hall:lots.shift()}
 }

@@ -20,7 +20,13 @@ function expanseLand(ctx){
   roads.put(a,b,c,color);roads.put(a,c,d,color)
  }
  function facet(a,b,c){
-  const color=a.color===b.color||a.color===c.color?a.color:b.color
+  // Do not let the last pair of civic vertices paint an entire
+  // countryside triangle as town paving.
+  let color=a.color===b.color||a.color===c.color?a.color:b.color
+  if(settlement&&extent(a.x,a.y)<=1.001){
+   if(extent(b.x,b.y)>1.001)color=b.color
+   else if(extent(c.x,c.y)>1.001)color=c.color
+  }
   floor.put(a,b,c,color)
   ground.emit(a,b,c,color,.97+.12*noise(a.x,a.y,.28)+.055*(random()-.5))
  }
@@ -44,17 +50,18 @@ function expanseLand(ctx){
    }
   }
   if(hub){
-   z=deck-.001+(z-deck+.001)*smooth((r-1)/3)
-   if(r<=1&&block)color='#92895d'
+   z=deck-.001+(z-deck+.001)*smooth((r-(millpond?2:1))/3)
+   if(r<=1&&settlement)color=rank<=2?'#9ebc6b':rank===3?'#a8b371':'#b1b37a'
   }
   if(span)z=Math.min(z,Math.min(level(span.first),level(span.last))-.08)
   z+=(seams[j](u)-baseZ-z)*smooth((d-.52)/.48)
   p.z=z;p.color=color
   return p
  }
+ const millpond=settlement&&edges.some(n=>isWater(world.tiles[n][0]))
  const hub=!span&&(settlement||ports?.size)
  const insideRoads=settlement?Math.max(1,rank-1):0
- const order=edges.map((id,j)=>({j,score:(ports?.has(id)?2:0)+rng(j+41)})).sort((a,b)=>b.score-a.score)
+ const order=edges.map((id,j)=>({j,score:(ports?.has(id)?4:habitable(world.tiles[id][0])?2:0)+rng(j+41)})).sort((a,b)=>b.score-a.score)
  const localRoutes=new Set(order.slice(0,insideRoads).map(o=>o.j))
  // One graded terrace supports a group of actual houses with their own
  // interiors. The first lot faces the access road, others share its frontage.
@@ -93,6 +100,9 @@ function expanseLand(ctx){
   const id=edges[j],port=ports?.get(id)
   const road=!span&&(port||localRoutes.has(j))
   const end=port?steps:16
+  // The shared edge is kilometres beyond the gate. Grade a final strip
+  // on each bank of a joined settlement, using the common street level.
+  const joined=settlement&&port&&block&&!block.outside[j]
   const width=port?.width??.018
   const inner={width,surface:streetZ+(deck+.003)*unit/buildingScale,level:streetZ+deck*unit/buildingScale,extension:[]}
   if(road&&settlement)gates.set(id,inner)
@@ -106,6 +116,10 @@ function expanseLand(ctx){
     const f=(k-1)/(end-1),atEdge=port?level(port):0
     heights[k]=deck+.003+(atEdge-deck-.003)*smooth(f)+.048*Math.sin(2*pi*f)*Math.sin(pi*f)
     bends[k]=(rng(111+j)-.5)*2*Math.sin(pi*f)**2*Math.sin(3*pi*f)
+   }
+   if(millpond)heights[2]=heights[1]
+   if(joined){
+    bends[end-1]=0;heights[end-1]=heights[end]
    }
    for(const k of stops)for(const n of [k-1,k+1]){
     heights[n]=heights[k];bends[n]=bends[k]
@@ -127,11 +141,16 @@ function expanseLand(ctx){
     const u=(1+s)/2+offset/(r*chord)
     const p=land(j,u,r)
     if(active&&k<steps&&Math.abs(n)<=1){
-     p.z=heights[k]-(k===1?.004:.00065)
+     p.z=heights[k]-(k===1||millpond&&k===2?.004:.00065)
      if(stops.some(m=>Math.abs(m-k)<=1))p.color='#a5ad60'
+     if(joined&&k===end-1)p.color='#b6ae79'
     }
     low=Math.min(low,p.z);high=Math.max(high,p.z)
     line.push(p)
+   }
+   if(k===2&&settlement){
+    // Transition over the road shoulder with ordinary grass and scrub.
+    for(const p of line)if(t===PLAIN||t===FOREST)p.color=t===FOREST?'#73965b':'#93b964'
    }
    if(!prev){
     const c=land(j,.5,0)
@@ -153,6 +172,22 @@ function expanseLand(ctx){
     inner.extension.push(section)
    }
    shoulder=section
+   if(joined&&k===end){
+    const boundary=lineOfRoad.at(-1),key=[src.i,id].sort((a,b)=>a-b).join('-')
+    const name='界街'+(id+1)
+    const siteAt=d=>boundary.clone().addScaledVector(forward,-d)
+    places.push({name,point:siteAt(.32),heading:Math.atan2(-forward.x,forward.y)})
+    reserved.push({...siteAt(.31),r:.42})
+    for(const sign of [-1,1])for(let l=0;l<(rank>=3?5:3);l++){
+     const setback=.077+.016*rng(901+j*41+sign*6+l)
+     const center=siteAt(.064+.116*l).addScaledVector(side,sign*setback)
+     center.z-=.0005
+     const shop=l===0&&rank>=3
+     outskirts.push({center,angle:Math.atan2(-sign*side.y,-sign*side.x),setback,
+      zone:'界街',name:shop?(sign===1?'商队货栈':'过路客栈'):'界街住宅 · '+(l*2+(sign===1?1:2)),shop,
+      slot:'frontage/'+j+'/'+key+'/'+sign+'/'+l})
+    }
+   }
    if(stops.includes(k)){
     const center=section[0].clone().lerp(section[1],.5)
     const names=k===mid?(t===FOREST?['松木','榉林','杉溪','林泉','绿荫','桦谷']:['金穗','麦田','丰谷','南瓜','荞麦','风车']):
@@ -163,10 +198,10 @@ function expanseLand(ctx){
   }
  }
  const district=block&&{...block,corners:block.corners.map(p=>({...p,level:block.level}))}
- const town=settlement?borough({props,roads,roofs,site,block:district,joints:edges,along,ports:gates,streetZ,unit,random,outskirts}):null
+ const town=settlement?borough({props,roads,roofs,floor,site,block:district,joints:edges,along,ports:gates,streetZ,unit,random,outskirts}):null
  if(town){
   const avenue=town.routes.find(r=>r.port)
-  const point=V(Math.cos(avenue.a)*.598,Math.sin(avenue.a)*.598,deck+.003)
+  const point=V(Math.cos(avenue.a)*.67,Math.sin(avenue.a)*.67,deck+.003)
   places.unshift({name:site.name||structures[site.model],point,heading:avenue.a+pi/2})
  }else if(hub){
   // A trail or bridge landing carries on to its meeting point.
@@ -197,6 +232,7 @@ function expanseLand(ctx){
  function footing(x,y){
   const lane=roads.sample(x,y)
   if(lane)return {...lane,road:true}
+  if(town?.onWater(V(x,y)))return {wet:true,z:deck+.0003,color:'#318fa6'}
   const p=floor.sample(x,y)||{z:0,color:b.color}
   return {...p,wet:wet(p.color),hot:fire(p.color)}
  }

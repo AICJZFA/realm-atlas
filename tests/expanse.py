@@ -44,6 +44,11 @@ with sync_playwright() as p:
     page.wait_for_selector('#survey[open]:not(.flying)')
     page.wait_for_timeout(1500)
     shot('seat')
+    page.locator('#surveyQuarter').tap()
+    page.wait_for_selector('#survey.quarter')
+    page.wait_for_timeout(1100)
+    assert page.locator('#surveyView').text_content() == '地块全景'
+    shot('street-mobile')
     page.locator('#surveyView').tap()
     page.wait_for_selector('.landmark:visible')
     page.wait_for_timeout(1800)

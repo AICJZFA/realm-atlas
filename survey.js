@@ -18,7 +18,7 @@ const survey=(()=>{
   if(engine){
    engine.setPixelRatio(Math.min(document.body.classList.contains("phone")?1.25:1.6,devicePixelRatio||1));engine.setSize(screenW,screenH,false)
   }else{
-   const d=Math.min(1,860/screenW)
+   const d=Math.min(1,1280/screenW)
    canvas.width=Math.round(screenW*d);canvas.height=Math.round(screenH*d)
   }
   camera.aspect=screenW/screenH
@@ -349,7 +349,8 @@ const survey=(()=>{
    }
    $('#longRoads').setAttribute('d',path)
   }
-  $('#surveyWalker').setAttribute('transform','translate('+screenW/2+' '+screenH/2+') rotate('+((az-facing)/deg)+')')
+  const marker=local.actor.position.clone().project(camera)
+  $('#surveyWalker').setAttribute('transform','translate('+((1+marker.x)*screenW/2)+' '+((1-marker.y)*screenH/2)+') rotate('+((az-facing)/deg)+')')
  }
  function localFrame(v){
   const {map}=local
@@ -365,6 +366,18 @@ const survey=(()=>{
   // Give streets room in the middle of the gesture. The final part
   // pulls back over the entire countryside without changing scenes.
   if(scale>1)dist*=Math.pow(scale,smooth((z-.69)/.31))
+  // Frame the entire town at street-map zoom, even when the traveler
+  // entered through a gate. The character never leaves their actual spot.
+  if(scale>1&&map.current.terrain.town){
+   const center=map.current.frame.origin
+   const range=Math.hypot(p.x-center.x,p.y-center.y)/walkScale
+   const frame=smooth((z-.64)/.11)*(1-smooth((range-1.1)/.55))
+   const focus=frame*(1-smooth((z-.75)/.09))
+   const fit=walkScale*Math.max(2.78,2.35/camera.aspect)
+   dist=Math.max(dist,fit*frame)
+   target.x=mix(target.x,center.x,focus)
+   target.y=mix(target.y,center.y,focus)
+  }
   if(lift>.001)dist*=1+.08*lift
   camera.fov=48-45*wide+(scale>1?clamp(1-camera.aspect,0,.65)*36*close:0)
   dist*=Math.tan(24*deg)/Math.tan(camera.fov*deg/2)
@@ -443,9 +456,13 @@ const survey=(()=>{
   }
   cloud.style.opacity=smooth(1-Math.abs(timeline-.32)/.095)
   if(!dir){
-   box.classList.toggle('wide',zoom>.88)
+   const quarter=local.terrain.places&&local.terrain.town&&Math.hypot(p.x-local.map.current.frame.origin.x,p.y-local.map.current.frame.origin.y)<1.1*walkScale
+   const framed=quarter&&zoom>=.73&&zoom<=.805
+   $('#surveyQuarter').hidden=!quarter||framed
+   box.classList.toggle('quarter',!!framed)
+   box.classList.toggle('wide',zoom>.88||!!framed)
    box.classList.toggle('country',!!local.terrain.places&&zoom>.84)
-   $('#surveyMode').textContent=local.life.inside?(local.life.inside.floors>1?(local.life.inside.level+1)+' 层 · '+local.life.inside.rooms[local.life.inside.level].name:'室内'):zoom>.85&&local.terrain.places?'点地标前往':zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':'人物视角'
+   $('#surveyMode').textContent=local.life.inside?(local.life.inside.floors>1?(local.life.inside.level+1)+' 层 · '+local.life.inside.rooms[local.life.inside.level].name:'室内'):framed?'街区俯视':zoom>.85&&local.terrain.places?'点地标前往':zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':'人物视角'
    const source=local.map.current.source
    const hit=local.map.at(p.x,p.y),currentHeight=hit.z/walkScale-source.baseZ
    const climate=local.map.current.terrain.climateAt(hit.local.x,hit.local.y,currentHeight)
@@ -456,7 +473,7 @@ const survey=(()=>{
     const name=near?.name||local.terrain.town&&source.site.name||local.terrain.b.name
     if($('#surveyName').textContent!==name)$('#surveyName').textContent=name
    }
-   $('#surveyView').textContent=goal>.52?'回到人物':local.terrain.places?'地块全景':'俯视全图'
+   $('#surveyView').textContent=framed?'地块全景':goal>.52?'回到人物':local.terrain.places?'地块全景':'俯视全图'
   }
   if(dir||local.life.busy||local.map.pending||go||moving||sx||sy||keys.size||zoom!==goal)tid=requestAnimationFrame(animate)
  }
@@ -472,10 +489,11 @@ const survey=(()=>{
   }
   goal=clamp(next,0,1);start()
  }
- function toggleView(){outward=0;goal=goal>.52?0:1;start()}
+ function toggleView(){outward=0;goal=box.classList.contains('quarter')?1:goal>.52?0:1;start()}
  function reset(){outward=0;stopTravel();spawn();goal=0;start()}
  back.onclick=leave
  $('#surveyView').onclick=toggleView
+ $('#surveyQuarter').onclick=()=>{outward=0;goal=.75;start()}
  $('#surveyReset').onclick=reset
  $('#surveyLayer').onclick=()=>{civil=!civil;load(true);start()}
  $('#journalButton').onclick=()=>{
