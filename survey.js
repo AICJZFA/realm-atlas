@@ -9,7 +9,7 @@ const survey=(()=>{
  const prefs={click:false,sense:1,invert:false,fov:70,mark:true,mini:true,first:false}
  try{Object.assign(prefs,JSON.parse(localStorage.getItem('atlas-controls-8')))}catch{}
  const save=()=>{try{localStorage.setItem('atlas-controls-8',JSON.stringify(prefs))}catch{}}
- const atlas=travelAtlas(),touch=()=>matchMedia('(pointer:coarse)').matches
+ const atlas=travelAtlas(()=>local.life.hero.r),touch=()=>matchMedia('(pointer:coarse)').matches
  let first=!!prefs.first,free=false,pending=false
  const walkView=()=>box.open&&local&&!dir&&!local.life.talking&&goal<.38
  function capture(temporary=false){
@@ -38,6 +38,7 @@ const survey=(()=>{
   stopTravel();unlock();start()
   if(name==='journal'){life.bag();return}
   const panel=life.screen(name),{button,el}=Trail
+  if(name==='ranger'){life.hero.sheet(panel,dismiss);return}
   if(name==='region'){
    atlas.tick(local.map.current,p,yaw,life.people,true)
    atlas.open(panel,dismiss,worldView)
@@ -64,10 +65,13 @@ const survey=(()=>{
   control('显示准星','mark')
   control('显示小地图','mini')
   el(panel,'p','','默认移动鼠标环视，单击画面可锁定指针。启用点击移动后，左键选目的地，拖动转向。')
-  el(panel,'small','','WASD 移动　Shift 奔跑　V 人称　L 鼠标　E 或右键 互动　1–9 选物　F 使用　B 行囊　M 地图　空格 俯视　G 世界地图')
+  el(panel,'small','','WASD 移动　Shift 奔跑　V 人称　L 鼠标　E 或右键 互动　1–9 选物　F 使用　B 行囊　M 地图　空格 俯视　G 世界地图　C 角色　Q 攻击　R 霜火　H 饮水')
   button(panel,'返回旅途',()=>{free=false;dismiss()})
   button(panel,'世界地图',worldView)
  }
+ $('#swingKey').onclick=()=>local.life.hero.strike(false,camera)
+ $('#spellKey').onclick=()=>local.life.hero.strike(true,camera)
+ $('#heroKey').onclick=()=>sheet('ranger')
  $('#packKey').onclick=()=>sheet('journal')
  $('#mapKey').onclick=()=>sheet('region')
  $('#controlKey').onclick=()=>sheet('settings')
@@ -82,12 +86,16 @@ const survey=(()=>{
   $('#mouseHint').textContent=prefs.click?'点击移动　·　拖动环视':free?'单击继续环视':'单击锁定鼠标　·　V 人称'
   $('#stamina').textContent=life.stamina+' / 100'
   $('#purse').textContent='◈ '+life.gold
-  $('#vitals i').style.width=life.stamina+'%'
+  $('#energyBar').style.width=life.stamina+'%'
   const heading=((Math.round(-yaw*180/pi)%360)+360)%360
   const dirs=['北','东北','东','东南','南','西南','西','西北']
   $('#bearing span').textContent=dirs[Math.round(heading/45)%8]+'　'+String(heading).padStart(3,'0')+'°'
+  const blade=$('#handBlade')
+  blade.style.display=first&&life.hero.r.blade?'block':'none'
+  blade.style.transform='rotate('+(-22-life.hero.swing*50)+'deg)'
+  life.hero.draw()
   life.pack.draw()
-  if(prefs.mini&&zoom<.38)atlas.tick(local.map.current,p,yaw,life.people)
+  if(zoom<.38)atlas.tick(local.map.current,p,yaw,life.people)
  }
  const viewButton=$('#perspective'),lookButton=$('#look')
  const locked=()=>document.pointerLockElement===stage
@@ -428,7 +436,7 @@ const survey=(()=>{
   moving=false
   if(delta.lengthSq()>0){
    const running=destination||local.life.rested&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||finger!==null&&runButton.getAttribute('aria-pressed')==='true')
-   const stride=Math.min(go?delta.length():Infinity,dt*(local.life.inside?.17:running?.89:.32))
+   const stride=Math.min(go?delta.length():Infinity,dt*local.life.hero.pace*(local.life.inside?.17:running?.89:.32))
    delta.normalize().multiplyScalar(stride)
    facing=Math.atan2(-delta.x,delta.y)
    const alternatives=[[delta.x,delta.y],[delta.x,0],[0,delta.y]]
@@ -582,7 +590,7 @@ const survey=(()=>{
   if(dir>=0)local.map.pump()
   if(!dir&&!local.life.talking)move(dt)
   if(locked()&&(goal>=.38||local.life.talking))unlock()
-  local.life.tick(p,dt,!dir&&zoom<.38&&(!prefs.click||locked())&&!touch()?camera:null)
+  local.life.tick(p,dt,!dir&&zoom<.38&&(!prefs.click||locked())&&!touch()?camera:null,!dir&&zoom<.38)
   if(dir<0&&timeline<.32&&!returnReady)reverseFlight()
   const blend=1-Math.exp(-dt*9)
   zoom+=blend*(goal-zoom)
@@ -641,6 +649,7 @@ const survey=(()=>{
  $('#surveyOut').onclick=()=>zoomSurface(.15)
  stage.oncontextmenu=e=>e.preventDefault()
  stage.onmousedown=e=>{
+  if(walkView()&&locked()&&e.button===0)local.life.hero.strike(false,camera)
   if(walkView()&&locked()&&e.button===2){e.preventDefault();local.life.use()}
  }
  stage.onpointerdown=e=>{
@@ -700,12 +709,15 @@ const survey=(()=>{
   }
   if(e.target.matches('input,select,textarea'))return
   if(e.repeat&&!['KeyW','KeyA','KeyS','KeyD'].includes(e.code))return
+  if(e.code==='KeyC'){sheet('ranger');return}
   if(e.code==='KeyP'||e.code==='KeyM'||e.code==='KeyB'||e.code==='KeyI'){
    e.preventDefault()
    sheet(e.code==='KeyP'?'settings':e.code==='KeyM'?'region':'journal')
    return
   }
   if(local.life.talking)return
+  if(walkView()&&['KeyQ','KeyR'].includes(e.code)){local.life.hero.strike(e.code==='KeyR',camera);return}
+  if(walkView()&&e.code==='KeyH'){local.life.hero.drink();return}
   if(e.code==='KeyG'){worldView();return}
   if(/^Digit[1-9]$/.test(e.code)){local.life.pack.select(+e.code[5]-1);return}
   if(e.code==='KeyF'){local.life.pack.use();return}

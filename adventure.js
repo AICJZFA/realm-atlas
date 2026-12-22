@@ -2,7 +2,7 @@
 // The action bar holds references, not copies of the player's stacks.
 const Trail=(()=>{
  const ids=Object.keys(Seasons.names)
- const hints={ore:'冶铁工坊收购的原矿。可在旧银矿道找到。',iron:'锻造用的精炼金属。要塞需要这种补给。',fish:'沿海捕获的鲜鱼，旅店会收购。',bread:'恢复 35 点体力，也可以赠给居民。',herbs:'炼金与委托材料，在林地采集。',seed:'春、夏、秋季可种植，三天成熟。',wheat:'两份可烤制面包，也可喂羊。',root:'调配回春露的原料。',bulb:'适合秋冬种植，两天成熟。',wood:'制作工具的木材，矿场和码头需要它。',wool:'可以制作镰刀和月纹符。',tonic:'喝下后恢复全部体力。',sickle:'装备后提高收获量。',rune:'装备后降低奔跑消耗。'}
+ const hints={ore:'冶铁工坊收购的原矿。可在旧银矿道找到。',iron:'锻造用的精炼金属。要塞需要这种补给。',fish:'沿海捕获的鲜鱼，旅店会收购。',bread:'恢复 40 饱腹和 35 体力，也可以赠给居民。',herbs:'炼金与委托材料，在林地采集。',seed:'春、夏、秋季可种植，三天成熟。',wheat:'两份可烤制面包，也可喂羊。',root:'调配回春露的原料。',bulb:'适合秋冬种植，两天成熟。',wood:'制作工具的木材，矿场和码头需要它。',wool:'可以制作镰刀和月纹符。',tonic:'恢复全部生命与体力。',sickle:'装备后提高收获量。',rune:'装备后降低奔跑消耗。'}
  const art={
  bread:'<path fill="#db8e3e" d="M5 25Q0 15 19 5Q30 0 36 10T20 34Q8 39 5 25Z"/><path stroke="#ffda84" stroke-width="4" d="m11 13 6 5m0-10 7 6m1-9 6 5"/>',
  herbs:'<path fill="#67ad78" d="M17 31Q2 27 4 13Q20 14 17 31M18 29Q16 6 33 4Q33 23 18 29M20 32Q24 18 37 21Q35 33 20 32"/><path stroke="#f3db87" d="m11 37 16-24"/>',
@@ -67,8 +67,10 @@ const Trail=(()=>{
    else if(!usable(id))msg=hints[id]
    else if(id==='sickle'||id==='rune'){
     s.equipped=s.equipped===id?null:id;msg=(s.equipped?'已装备 ':'已卸下 ')+Seasons.names[id]
-   }else if(story.energy>=100)msg='体力已满'
+   }else if(story.energy>=100&&(id==='bread'?s.ranger.food:s.ranger.hp)>=100)msg='无需补充'
    else if(sim.change({[id]:1})){
+    if(id==='bread')s.ranger.food=Math.min(100,s.ranger.food+40)
+    else s.ranger.hp=100
     story.energy=Math.min(100,story.energy+(id==='tonic'?100:35));msg='体力 '+Math.floor(story.energy)+' / 100'
    }
    draw();persist();hint(msg);return msg
@@ -140,18 +142,19 @@ const Trail=(()=>{
 
 // Both maps draw the active tile in its current tangent frame. The terrain
 // raster is cached; players, roads and waypoints use the same coordinates.
-function travelAtlas(){
+function travelAtlas(records){
  let prev,chart,waypoint,stamp=-1
  const mini=$('#radar'),{el,button}=Trail
  function prepare(patch){
   if(prev===patch.frame)return
-  prev=patch.frame;waypoint=null
+  prev=patch.frame;const pin=records().markedPins?.[patch.id]
   const {terrain:t,source,frame}=patch
   const radius=source.scale*1.1,center=frame.centroid
   const xy=v=>{
    const p=frame.toWorld(v.x,v.y)
    return [(p.x-center.x)/walkScale,(center.y-p.y)/walkScale]
   }
+  waypoint=pin?xy(pin):null
   const bg=document.createElement('canvas')
   bg.width=bg.height=1100
   const c=bg.getContext('2d')
@@ -175,7 +178,7 @@ function travelAtlas(){
   graph?.edges.forEach((links,i)=>{for(const [j] of links)if(i<j)paths.push([xy(graph.nodes[i]),xy(graph.nodes[j])])})
   const lots=(t.town?.plots||[]).map(h=>({name:h.name,keep:h.keep,shop:h.shop,pt:xy(h.center),
    corners:[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>xy(h.p(a*h.w,b*h.b,0)))}))
-  chart={bg,radius,center,paths,lots,places:(t.places||[]).map(v=>({name:v.name,pt:xy(v.point)})),patch}
+  chart={project:xy,bg,radius,center,paths,lots,places:(t.places||[]).map(v=>({name:v.name,pt:xy(v.point)})),patch}
  }
  function draw(canvas,origin,r,heading,dots,big){
   const {bg,radius,paths,lots,places}=chart
@@ -194,7 +197,13 @@ function travelAtlas(){
    c.textAlign='center';c.font='bold 17px Microsoft YaHei, sans-serif';c.lineWidth=5
    c.strokeStyle='#23291e';c.strokeText(str,x,y);c.fillStyle='#ffefc4';c.fillText(str,x,y)
   }
+  const visible=pt=>{
+   if(!records().fog)return true
+   const q=chart.patch.frame.toLocal(chart.center.x+pt[0]*walkScale,chart.center.y-pt[1]*walkScale)
+   return q&&records().seen[chart.patch.id]?.[[Math.round(q.x*2),Math.round(q.y*2)]]
+  }
   for(const lot of lots){
+   if(!visible(lot.pt))continue
    if(k<36||!show(xy(lot.pt)))continue
    c.beginPath();lot.corners.forEach(pt=>c.lineTo(...xy(pt)));c.closePath()
    c.fillStyle=lot.keep?'#eab65d':lot.shop?'#a7533d':'#75533d';c.fill()
@@ -202,15 +211,28 @@ function travelAtlas(){
    if(big&&k>1500)label(lot.name,...xy(lot.pt))
   }
   for(const point of dots){
+   if(!visible(point))continue
    const [x,y]=xy(point);c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fillStyle='#bafff0';c.fill()
    c.strokeStyle='#193c36';c.lineWidth=1.3;c.stroke()
   }
   const used=[]
   for(const {pt,name} of places){
+   if(!visible(pt))continue
    const [x,y]=xy(pt)
    if(!show([x,y]))continue
    c.fillStyle='#ffeea5';c.fillRect(x-4,y-4,8,8)
    if(big&&!used.some(([X,Y])=>Math.abs(x-X)<116&&Math.abs(y-Y)<28)){label(name,x,y-11);used.push([x,y])}
+  }
+  if(records().fog){
+   const seen=records().seen[chart.patch.id]||{}
+   c.save()
+   c.beginPath();c.rect(0,0,w,h)
+   for(const key of Object.keys(seen)){
+    const [i,j]=key.split(',').map(Number)
+    const [x,y]=xy(chart.project({x:i*.5,y:j*.5}))
+    c.rect(x-.25*k,y+.25*k,k*.5,-k*.5)
+   }
+   c.fillStyle='#172b2fd6';c.fill();c.restore()
   }
   if(waypoint){
    let [x,y]=xy(waypoint)
@@ -228,6 +250,11 @@ function travelAtlas(){
   stamp=performance.now();prepare(patch)
   const xy=q=>[(q.x-chart.center.x)/walkScale,(chart.center.y-q.y)/walkScale]
   chart.player=xy(p);chart.heading=yaw
+  const seen=records().seen[patch.id]??={}
+  const at=patch.frame.toLocal(p.x,p.y)
+  if(!at)return
+  const i=Math.round(at.x*2),j=Math.round(at.y*2)
+  for(let x=-2;x<=2;x++)for(let y=-2;y<=2;y++)if(x*x+y*y<=5)seen[[i+x,j+y]]=1
   chart.dots=people.filter(a=>a.kind==='npc'&&!a.house).map(a=>xy(a.pos))
   draw(mini,chart.player,.37,yaw,chart.dots,false)
   $('#pinRange').textContent=waypoint?'◆ '+Math.round(Math.hypot(chart.player[0]-waypoint[0],chart.player[1]-waypoint[1])*parcelRadiusM)+' m':''
@@ -248,7 +275,9 @@ function travelAtlas(){
   button(bar,'我的位置',()=>{center=chart.player.slice();r=.42;render()})
   button(bar,'全区',()=>{center=[0,0];r=chart.radius;render()})
   button(bar,'世界地图',global);button(bar,'关闭 ×',back)
-  button(footer,'清除标记',()=>{waypoint=null;render()})
+  const rec=records(),pins=rec.markedPins??={}
+  const fog=button(footer,rec.fog?'关闭迷雾':'开启迷雾',()=>{rec.fog=!rec.fog;fog.textContent=rec.fog?'关闭迷雾':'开启迷雾';render()})
+  button(footer,'清除标记',()=>{waypoint=null;delete pins[chart.patch.id];render()})
   canvas.onwheel=e=>{e.preventDefault();e.stopPropagation();scale(Math.exp(e.deltaY*.0014))}
   canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY,...center];canvas.setPointerCapture(e.pointerId)}
   const delta=e=>[(e.clientX-drag[0])*2*r*1200/720/canvas.clientWidth,(e.clientY-drag[1])*2*r/canvas.clientHeight]
@@ -258,7 +287,8 @@ function travelAtlas(){
    if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){
     const b=canvas.getBoundingClientRect()
     const x=center[0]+((e.clientX-b.left)/b.width-.5)*2*r*1200/720,y=center[1]+((e.clientY-b.top)/b.height-.5)*2*r
-    if(chart.patch.frame.toLocal(chart.center.x+x*walkScale,chart.center.y-y*walkScale))waypoint=[x,y]
+    const pt=chart.patch.frame.toLocal(chart.center.x+x*walkScale,chart.center.y-y*walkScale)
+    if(pt){pins[chart.patch.id]={x:pt.x,y:pt.y};waypoint=[x,y]}
    }
    drag=null;render()
   }

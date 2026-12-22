@@ -19,6 +19,7 @@ function realmLife(scene,map,model,hardware){
  function persist(){
   try{localStorage.setItem(saveKey,Realm.encode(story))}catch(e){console.warn('旅程保存失败',e)}
  }
+ const hero=ranger(sim,story,persist)
  const pack=Trail.inventory(sim,story,persist)
  const room=new T.Group(),people=new T.Group()
  scene.add(room,people)
@@ -28,7 +29,7 @@ function realmLife(scene,map,model,hardware){
   group.traverse(o=>o.geometry?.dispose());group.clear()
  }
  const {person,furnish}=realmViews.actors(model,room)
- const wild=wildLife(people,model,sim,point,person)
+ const wild=wildLife(people,model,sim,point,person,hero)
  function setup(next){
   patch=next;clear(people);clear(room);loaded=null;items=[];labels.replaceChildren()
   const town=patch.terrain.town
@@ -146,6 +147,7 @@ function realmLife(scene,map,model,hardware){
  }
  function talk(n,msg){
   screen('conversation');active=n
+  Trail.el(panel,'div','face').innerHTML=portrait([...n.key].reduce((a,c)=>a+c.charCodeAt(0),0))
   const key=n.key,trust=story.trust.get(key)||0
   text('strong',n.name+'　／　'+n.job)
   text('small','好感 '+trust+'　金铢 '+story.gold+'　月草 '+story.herbs)
@@ -198,7 +200,7 @@ function realmLife(scene,map,model,hardware){
   const choices=Trail.el(panel,'div','choices')
   choices.append(...panel.querySelectorAll(':scope > button'))
  }
- function tick(p,dt,camera){
+ function tick(p,dt,camera,playing){
   if(patch!==map.current)setup(map.current)
   player=p
   if(!active){
@@ -273,7 +275,8 @@ function realmLife(scene,map,model,hardware){
     if(!pos||aim(pos,.09)<.8||!near)near=f.action==='talk'?host:f
    }
   }
-  const find=wild.tick(q,elapsed,active?0:dt,date)
+  hero.tick(active||!playing?0:dt)
+  const find=wild.tick(q,elapsed,active?0:dt,date,playing&&!inside)
   if(!inside&&!near&&find)near=find
   if(!inside&&!near&&sim.s.farms[patch.id]){
    const f=sim.s.farms[patch.id],pos=patch.frame.toLocal(p.x,p.y)
@@ -341,6 +344,7 @@ function realmLife(scene,map,model,hardware){
     text('p',wait?'还有 '+wait+' 天再生。　体力 '+Math.floor(story.energy):'需要 5 点体力和行囊空间。')
    }else{
     text('strong','游侠营火')
+    option('补满水囊',()=>{hero.r.flask=3;close();api.resume()})
     text('p','烤一份面包，恢复 30 点体力。沿林缘找月草，矿道尽头有矿石。')
     if(story.energy<100&&story.bread)option('吃面包休息',()=>{
      if(sim.change({bread:1}))story.energy=Math.min(100,story.energy+30)
@@ -368,7 +372,7 @@ function realmLife(scene,map,model,hardware){
   if(n.kind)option(n.kind==='npc'?'交谈':n.open?'关门':'开门',()=>{close();useDefault(n);api.resume()})
   if(action==='查看')option('收起',()=>{close();api.resume()})
  }
- const api={tick,draw,close,screen,pack,journal,
+ const api={hero,tick,draw,close,screen,pack,journal,
   get people(){return items},get mode(){return active},get stamina(){return Math.round(story.energy)},get gold(){return story.gold},
   bag:()=>journal(modelLibrary.rules('hero')?.action==='制作'?'制作':'行囊'),interact,
   obstructs(x,y,X,Y){

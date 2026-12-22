@@ -189,6 +189,18 @@ function surveyScene(src,civil){
   box(0,-.172,.354,.096,.642,.076,'#d4b277')
   for(const x of [-.106,.106])box(x,-.172,.041,.108,.639,.086,brown)
  })
+ const sword=group(body,.226,.033,.38)
+ model(sword,(s,b)=>{
+  b(0,0,.044,.046,-.095,.18,brown)
+  b(0,0,.21,.045,.07,.04,brass)
+  s(0,0,.049,.023,.11,.39,'#c9ebf1',4,.75)
+  s(0,0,.037,.018,.5,.12,'#f2f3db',4,0)
+ })
+ const mail=group(body)
+ model(mail,(s,b)=>{
+  s(0,0,.198,.145,.442,.21,'#8297a0',10,1.04)
+  for(const x of [-.19,.19])s(x,0,.091,.1,.59,.09,'#bec9c6',7,.7)
+ })
  const tail=group(body,-.117,-.11,.69)
  model(tail,(_,box,tri)=>{
   tri([0,0,0],[-.103,0,0],[-.09,-.227,-.26],scarf)
@@ -289,6 +301,11 @@ function surveyScene(src,civil){
   shadow.visible=!raft.visible&&!hardware
   actor.position.set(p.x,p.y,h.z+(raft.visible?.004:.0016))
   actor.rotation.z=yaw
+  sword.visible=life.hero.r.blade&&!raft.visible
+  mail.visible=life.hero.r.armor
+  sword.rotation.x=-.7-life.hero.swing*1.05
+  sword.rotation.y=.38-life.hero.swing*.95
+  sword.position.y=.055+life.hero.swing*.22
   body.position.z=moving?Math.abs(Math.sin(step))*.031:0
   tail.rotation.y=.18+Math.sin(step)*.16
   for(const {arm,leg,sign} of limbs){

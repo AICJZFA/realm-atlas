@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>疆域 // 轨道战术终端</title><link rel="icon" href="data:,"><link rel="stylesheet" href="terminal.css?v=trail8"><link rel="stylesheet" href="survey.css?v=trail8">
-<link rel="stylesheet" href="mobile.css?v=trail8"><link rel="stylesheet" href="adventure.css?v=trail8">
+<title>疆域 // 轨道战术终端</title><link rel="icon" href="data:,"><link rel="stylesheet" href="terminal.css?v=trail9"><link rel="stylesheet" href="survey.css?v=trail9">
+<link rel="stylesheet" href="mobile.css?v=trail9"><link rel="stylesheet" href="adventure.css?v=trail9">
 <body>
 <div id="phoneHead"><button id="menu">☰　疆域</button><button id="viewMode">球体</button><button id="undoTap">撤销</button><button id="redoTap">重做</button></div>
 <div id="sheet" hidden><div id="sheetBar"><button id="grip">收起</button><button id="visit">进入地块</button></div></div>
@@ -34,8 +34,11 @@
   <div id="pinRange"></div>
   <div id="aim"><i></i></div>
   <div id="loadout"><div id="handName" hidden></div><div id="belt"></div></div>
-  <div id="vitals"><div><b>体力</b> <span id="stamina"></span>　<span id="purse"></span></div><div class="track"><i></i></div></div>
-  <div id="bindings"><button id="packKey"><kbd>B</kbd> 行囊</button><button id="controlKey"><kbd>P</kbd> 设置</button></div>
+  <div id="combatKeys"><button id="swingKey">挥击</button><button id="spellKey">霜火</button></div>
+  <svg id="handBlade" viewBox="0 0 90 310" aria-hidden="true"><path fill="#aac4cc" d="M45 0 62 40 57 236H33L28 40Z"/><path fill="#edf6df" d="M45 0 45 236H33L28 40Z"/><path fill="#3d2521" d="M35 236H55V310H35Z"/><path fill="#d49b4a" d="M0 225 45 233 90 225 86 246 45 251 4 246Z"/><path fill="#345f67" d="M45 228 56 239 45 250 34 239Z"/></svg>
+  <div id="wolfLife" hidden></div><div id="slash"></div><div id="danger"></div><div id="battleNote" hidden></div><div id="trailTask"></div>
+  <div id="vitals"><div id="needs"></div><div class="track"><i id="blood"></i></div><div class="track"><i id="mana"></i></div><div><b>体力</b> <span id="stamina"></span>　<span id="purse"></span></div><div class="track"><i id="energyBar"></i></div></div>
+  <div id="bindings"><button id="heroKey"><kbd>C</kbd> 角色</button><button id="packKey"><kbd>B</kbd> 行囊</button><button id="controlKey"><kbd>P</kbd> 设置</button></div>
   <div id="mouseHint">单击环视　·　V 切换人称</div>
  </div>
  <svg id="surveyLocator" aria-hidden="true">
@@ -59,5 +62,5 @@
   <small>M 地图　·　空格 回到人物　·　G 返回世界</small>
  </div>
 </dialog>
-<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=trail8"></script><script src="grid.js?v=trail8"></script><script src="terrain.js"></script><script src="biomes.js?v=trail8"></script><script src="geography.js?v=trail8"></script><script src="world.js?v=trail8"></script><script src="civilization.js?v=trail8"></script><script src="projection.js"></script><script src="relief.js?v=trail8"></script><script src="landscapes.js?v=trail8"></script><script src="settlements.js"></script><script src="urban.js?v=trail8"></script><script src="modules.js?v=trail8"></script><script src="civic-editor.js?v=trail8"></script><script src="spin.js?v=trail8"></script><script src="entities.js?v=trail8"></script><script src="realm-views.js?v=trail8"></script><script src="kingdom.js?v=trail8"></script><script src="seasons.js?v=trail8"></script><script src="commerce.js?v=trail8"></script><script src="homestead.js?v=trail8"></script><script src="wild-life.js?v=trail8"></script><script src="realm-life.js?v=trail8"></script><script src="travel.js?v=trail8"></script><script src="survey-land.js?v=trail8"></script><script src="expanse.js?v=trail8"></script><script src="survey-model.js?v=trail8"></script><script src="adventure.js?v=trail8"></script><script src="survey.js?v=trail8"></script><script src="terminal.js?v=trail8"></script><script src="mobile.js?v=trail8"></script></body></html>
+<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=trail9"></script><script src="grid.js?v=trail9"></script><script src="terrain.js"></script><script src="biomes.js?v=trail9"></script><script src="geography.js?v=trail9"></script><script src="world.js?v=trail9"></script><script src="civilization.js?v=trail9"></script><script src="projection.js"></script><script src="relief.js?v=trail9"></script><script src="landscapes.js?v=trail9"></script><script src="settlements.js"></script><script src="urban.js?v=trail9"></script><script src="modules.js?v=trail9"></script><script src="civic-editor.js?v=trail9"></script><script src="spin.js?v=trail9"></script><script src="entities.js?v=trail9"></script><script src="realm-views.js?v=trail9"></script><script src="kingdom.js?v=trail9"></script><script src="seasons.js?v=trail9"></script><script src="commerce.js?v=trail9"></script><script src="homestead.js?v=trail9"></script><script src="wild-life.js?v=trail9"></script><script src="realm-life.js?v=trail9"></script><script src="travel.js?v=trail9"></script><script src="survey-land.js?v=trail9"></script><script src="expanse.js?v=trail9"></script><script src="survey-model.js?v=trail9"></script><script src="ranger.js?v=trail9"></script><script src="adventure.js?v=trail9"></script><script src="survey.js?v=trail9"></script><script src="terminal.js?v=trail9"></script><script src="mobile.js?v=trail9"></script></body></html>
 

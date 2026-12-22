@@ -14,7 +14,7 @@ function herdOrigins(id,season,grid,tiles){
  }
  return range(id).filter(i=>destination(i)===id)
 }
-function wildLife(group,model,sim,point,person){
+function wildLife(group,model,sim,point,person,hero){
  let patch,herd,pickups,lights,camp,glow,habitat,hunter,trader,season
  const locate=(obj,x,y,h=0)=>{
   obj.position.copy(point({x,y}))
@@ -66,6 +66,7 @@ function wildLife(group,model,sim,point,person){
    }
   }
   hunter=habitat?animal(true,3):null
+  if(hunter)hunter.hp=75
   pickups=(land.resources||[]).map(node=>{
    const obj=model(group,(s,b)=>{
     if(node.id==='wood'){
@@ -91,7 +92,7 @@ function wildLife(group,model,sim,point,person){
    })
   }
  }
- function tick(q,time,dt,date){
+ function tick(q,time,dt,date,playing){
   if(!q)return
   let near,best=.043
   if(trader){
@@ -145,9 +146,15 @@ function wildLife(group,model,sim,point,person){
   const night=date.hour<7||date.hour>=18
   const target=herd.filter(a=>a.rest<=sim.s.minutes).sort((a,b)=>Math.hypot(a.x-hunter.x,a.y-hunter.y)-Math.hypot(b.x-hunter.x,b.y-hunter.y))[0]
   const chase=night&&target&&hunter.rest<=sim.s.minutes
-  hunter.root.visible=visible&&night
-  if(visible&&night){
-   if(chase){
+  const r=hero.r
+  hunter.root.visible=visible&&night&&r.marked[patch.id]!==date.day&&r.rest<=sim.s.minutes
+  if(hunter.root.visible){
+   if(!hunter.hp)hunter.hp=75
+   const dx=q.x-x-hunter.x,dy=q.y-y-hunter.y,d=Math.hypot(dx,dy)
+   if(playing&&d<.32){
+    if(d*parcelRadiusM>1.95)move(hunter,dx,dy,Math.min(.115,8/parcelRadiusM))
+    hero.engage(hunter,patch.id,d*parcelRadiusM,dt)
+   }else if(chase){
     const dx=target.x-hunter.x,dy=target.y-hunter.y
     move(hunter,dx,dy,.057)
     if(Math.hypot(dx,dy)<.014){
