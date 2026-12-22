@@ -6,6 +6,38 @@ const survey=(()=>{
  const keys=new Set(),p=V(),ray=new T.Raycaster()
  let src,local,canvas,engine,pointer,go,screenW,screenH,overview,selected,origin
  let timeline=0,dir=0,last=0,tid=0,zoom=0,goal=0,yaw=0,pitch=.29,step=0,facing=0,moving=false
+ let first=false
+ const viewButton=$('#perspective'),lookButton=$('#look')
+ const locked=()=>document.pointerLockElement===stage
+ function unlock(){if(locked())document.exitPointerLock()}
+ function toggleLook(){
+  if(locked())return unlock()
+  if(!local||dir||local.life.talking||goal>.38)return
+  pointer=null;stopTravel()
+  stage.requestPointerLock?.()?.catch(()=>{lookButton.textContent='请拖动环视'})
+ }
+ function perspective(){
+  if(!local||dir||local.life.talking)return
+  first=!first;goal=outward=0
+  pitch=first?.04:.21
+  viewButton.textContent=first?'第一人称':'第三人称'
+  start()
+ }
+ viewButton.onclick=perspective
+ lookButton.onclick=toggleLook
+ document.addEventListener('pointerlockchange',()=>{
+  box.classList.toggle('looking',locked())
+  lookButton.textContent=locked()?'L 释放鼠标':'鼠标环视'
+  if(!locked()&&box.open)stopTravel()
+ })
+ function rotate(dx,dy){
+  yaw-=dx*.0029
+  pitch=clamp(pitch+dy*.0029,first?-1.42:-.92,1.42)
+  start()
+ }
+ document.addEventListener('mousemove',e=>{
+  if(locked()&&local&&!dir&&!local.life.talking)rotate(e.movementX,e.movementY)
+ })
  let route=[],destination
  let lastVisit,lastTap,overviewReturn=false
  let civil=true,returnReady=false
@@ -57,7 +89,8 @@ const survey=(()=>{
    const sites=society().byId
    const towardsCity=rankOf(sites.get(span.a))>rankOf(sites.get(span.z))
    const start=towardsCity?span.to:span.from,end=towardsCity?span.from:span.to
-   const a=along(joints.indexOf(start),.5,1),b=along(joints.indexOf(end),.5,1)
+   const bank=id=>along(joints.indexOf(id),crossingAt(id===span.from?span.first:span.last,local.map.current.id),1)
+   const a=bank(start),b=bank(end)
    p.copy(a).lerp(b,.38)
    yaw=Math.atan2(a.x-b.x,b.y-a.y)
   }else{
@@ -87,9 +120,11 @@ const survey=(()=>{
  }
  function load(keep=false){
   const q=keep&&local.map.current.frame.toLocal(p.x,p.y)
+  if(q)q.add(local.map.current.frame.anchor)
   local?.dispose()
   local=surveyScene({i:selected,renderer:engine},civil)
   bindLife()
+  if(q)q.sub(local.map.current.frame.anchor)
   if(q)local.map.current.frame.toWorld(q.x,q.y,0,p)
   const resume=!keep&&lastVisit?.world===world&&lastVisit.id===selected
   if(resume){
@@ -240,6 +275,7 @@ const survey=(()=>{
   show();inspectParcel(selected)
  }
  function leave(){
+  unlock()
   if(!box.open||dir<0)return
   if(local.life.talking){local.life.close();start();return}
 
@@ -378,6 +414,10 @@ const survey=(()=>{
    target.x=mix(target.x,center.x,focus)
    target.y=mix(target.y,center.y,focus)
   }
+  if(scale>1&&z>.84){
+   const c=map.current.frame.centroid,t=smooth((z-.84)/.16)
+   target.x=mix(target.x,c.x,t);target.y=mix(target.y,c.y,t)
+  }
   if(lift>.001)dist*=1+.08*lift
   camera.fov=48-45*wide+(scale>1?clamp(1-camera.aspect,0,.65)*36*close:0)
   dist*=Math.tan(24*deg)/Math.tan(camera.fov*deg/2)
@@ -389,7 +429,10 @@ const survey=(()=>{
   const a=Math.sin(az),d=-Math.cos(az)
   // Raise the boom before it enters a slope or a roof immediately behind
   // the character. The atlas camera and its magnification remain untouched.
-  if(z<.65){
+  const eye=first?1-smooth(z/.23):0
+  target.z-=.009*eye
+  dist*=1-eye
+  if(z<.65&&eye<1){
    const town=map.current.terrain.town
    if(town){
     const home=local.life.inside
@@ -411,8 +454,13 @@ const survey=(()=>{
     const ground=map.at(x,y)
     if(!ground)break
     const top=Math.max(ground.z,ground.roof)
-    elev=Math.max(elev,Math.min(1.32,Math.atan2(top+.025-target.z,range)))
+    if(top+.018>target.z+Math.sin(elev)*dist*t){
+     dist*=Math.max(0,t-1/12);break
+    }
    }
+  }
+  if(eye>0){
+   camera.fov+=21*eye;camera.near=.003;camera.updateProjectionMatrix()
   }
   camera.position.copy(target).addScaledVector(V(a*Math.cos(elev),d*Math.cos(elev),Math.sin(elev)),dist)
   camera.rotation.set(pi/2-elev,0,az,'ZXY')
@@ -444,6 +492,7 @@ const survey=(()=>{
   }
   if(dir>=0)local.map.pump()
   if(!dir&&!local.life.talking)move(dt)
+  if(locked()&&(goal>.38||local.life.talking))unlock()
   local.life.tick(p,dt)
   if(dir<0&&timeline<.32&&!returnReady)reverseFlight()
   const blend=1-Math.exp(-dt*9)
@@ -462,7 +511,7 @@ const survey=(()=>{
    box.classList.toggle('quarter',!!framed)
    box.classList.toggle('wide',zoom>.88||!!framed)
    box.classList.toggle('country',!!local.terrain.places&&zoom>.84)
-   $('#surveyMode').textContent=local.life.inside?(local.life.inside.floors>1?(local.life.inside.level+1)+' 层 · '+local.life.inside.rooms[local.life.inside.level].name:'室内'):framed?'街区俯视':zoom>.85&&local.terrain.places?'点地标前往':zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':'人物视角'
+   $('#surveyMode').textContent=local.life.inside?(local.life.inside.floors>1?(local.life.inside.level+1)+' 层 · '+local.life.inside.rooms[local.life.inside.level].name:'室内'):framed?'街区俯视':zoom>.85&&local.terrain.places?'点地标前往':zoom>.94?'周边全景':zoom>.38?'斜视地形':local.actor.children.some(o=>o.visible&&o.name==='raft')?'水面视角':first?'第一人称':'第三人称'
    const source=local.map.current.source
    const hit=local.map.at(p.x,p.y),currentHeight=hit.z/walkScale-source.baseZ
    const climate=local.map.current.terrain.climateAt(hit.local.x,hit.local.y,currentHeight)
@@ -508,7 +557,10 @@ const survey=(()=>{
  $('#surveyOut').onclick=()=>zoomSurface(.15)
  stage.oncontextmenu=e=>e.preventDefault()
  stage.onpointerdown=e=>{
-  if(dir||pointer||local.life.talking)return
+  if(dir||pointer||local.life.talking||locked())return
+  if(e.pointerType==='mouse'&&e.button===2&&goal<=.38){
+   e.preventDefault();toggleLook();return
+  }
   stage.setPointerCapture(e.pointerId)
   pointer={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false}
  }
@@ -519,7 +571,7 @@ const survey=(()=>{
   pointer={id:pointer.id,x:e.clientX,y:e.clientY,moved:true}
   outward=0
   if(goal>.93)goal=.61
-  yaw-=dx*.007;pitch=clamp(pitch+dy*.005,.03,1.19)
+  rotate(dx*2,dy*1.7)
   start()
  }
  stage.onpointerup=e=>{
@@ -544,11 +596,11 @@ const survey=(()=>{
   const delta=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?screenH:1)
   zoomSurface(clamp(delta*.002,-.4,.4))
  }
- box.oncancel=e=>{e.preventDefault();leave()}
+ box.oncancel=e=>{e.preventDefault();if(locked())unlock();else leave()}
  box.onkeydown=e=>{
   e.stopPropagation()
   if(dir)return
-  if(e.code==='Escape'){e.preventDefault();leave();return}
+  if(e.code==='Escape'){e.preventDefault();if(locked())unlock();else leave();return}
   if(e.target.matches('input,select,textarea'))return
   if(e.code==='KeyB'){
    e.preventDefault()
@@ -556,8 +608,13 @@ const survey=(()=>{
    return
   }
   if(local.life.talking)return
+  if(e.code==='KeyV'||e.code==='KeyL'){
+   e.preventDefault()
+   if(!e.repeat)(e.code==='KeyV'?perspective:toggleLook)()
+   return
+  }
   if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)local.life.use();return}
-  if(!local.life.inside&&e.code==='Space'&&e.target===box){e.preventDefault();toggleView()}
+  if(!local.life.inside&&e.code==='Space'&&!e.repeat){e.preventDefault();toggleView()}
   if(!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowRight','ArrowLeft','ShiftLeft','ShiftRight'].includes(e.code))return
   e.preventDefault();keys.add(e.code);start()
  }

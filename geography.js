@@ -126,7 +126,32 @@ function naturalPlanet(f=40,seed=defaultTerrainSeed,version=seedVersion(f)){
  }
  carveDrainage(land,raster,n,mainland)
  for(const c of raster)planet.tiles[c.i]=[c.type,-1,c.h]
- if(mainland)settleBasins(planet,grid,raster)
+ if(mainland){
+  settleBasins(planet,grid,raster)
+  // Keep the original seats and grow administrative areas over the existing
+  // terrain. Secondary centres also serve arid and frozen frontiers.
+  const zones=planet.regions={}
+  function grow(i,level){
+   const owner=planet.tiles[i][1]
+   zones[i]=level
+   let front=[i]
+   for(let k=1;k<level;k++){
+    const next=[]
+    for(const id of front)for(const {i:n} of grid[id].near){
+     const [type,c]=planet.tiles[n]
+     if(c!==owner||zones[n]!=null||![PLAIN,FOREST,SAND,SNOW].includes(type))continue
+     zones[n]=0;next.push(n)
+    }
+    front=next
+   }
+  }
+  for(const s of planet.sites)if(s.type==='首府')grow(s.tileId,s.model==='capital'?5:4)
+  for(const type of [SNOW,SAND]){
+   const seat=grid.find(c=>planet.tiles[c.i][0]===type&&planet.tiles[c.i][1]>=0&&zones[c.i]==null&&
+    c.near.filter(n=>planet.tiles[n.i][0]===type&&planet.tiles[n.i][1]===planet.tiles[c.i][1]).length>=4)
+   if(seat)grow(seat.i,3)
+  }
+ }
  else settlePlanet(planet,grid,raster)
  return planet
 }

@@ -5,7 +5,7 @@ function borough(ctx){
  const rank=rankOf(site),N=joints.length,z=block?(block.level-streetZ)/unit*buildingScale:0
  const plots=[],locals=[],city=rank>=3
  const district=biomeFor(site.tileId),routes=[]
- const profile=district.cold>.62?'nordic':district.wet<-.22?'adobe':district.water?'harbor':'timber'
+ const profile=district.type===SNOW?'nordic':district.type===SAND?'adobe':site.belt==='海岸'?'harbor':district.cold>.62?'nordic':district.wet<-.22?'adobe':district.water?'harbor':'timber'
  const owner=world.tiles[site.tileId][1]
  const roll=n=>hash32(world.terrainSeed^Math.imul(site.tileId+1,15485863)^Math.imul(n+1,19609))/4294967296
  const place=(a,d)=>V(Math.cos(a)*d,Math.sin(a)*d,z)
@@ -140,7 +140,7 @@ function borough(ctx){
    }
   }
   if(block?.outside[j]&&!block.quay[j]&&!block.group.village){
-   const level=(t)=>((block.corners[j].level*(1-t)+block.corners[(j+1)%N].level*t)-streetZ)/unit*buildingScale
+   const level=(t)=>wide?z:((block.corners[j].level*(1-t)+block.corners[(j+1)%N].level*t)-streetZ)/unit*buildingScale
    const wall=(x,y,h)=>{
     const q=(t,v,r=1)=>along(j,t,r).setZ(level(t)+v)
     for(const d of [1,.972])quad(q(x,-.13,d),q(y,-.13,d),q(y,h,d),q(x,h,d),'#93867a')
@@ -186,12 +186,18 @@ function borough(ctx){
   const center=lot?lot.center:place(a,d),u=V(-Math.sin(a)*side,Math.cos(a)*side),v=V(Math.cos(a)*side,Math.sin(a)*side)
   const w=keep?.068:wide?.031+roll(salt+2)*.004:band==='court'?.029:.032+roll(salt+2)*.007
   const b=keep?.054:wide?.029:band==='court'?.025:.031
-  const floors=keep?(site.storeys??(world.generator>=1?Math.max(2,rank+1):3)):
+  const floors=lot?.industry==='academy'?4:lot?.industry==='fort'?3:band==='outpost'?(role==='shop'&&rank>=4?2:1):band==='ward'?(role==='shop'||roll(salt+7)>.6?2:1):keep?(site.storeys??(world.generator>=1?Math.max(2,rank+1):3)):
    city&&(role==='academy'||band==='estate'||roll(salt+3)>.38)?(world.generator>=1?2+Math.floor(roll(salt+7)*(rank-1)):2):1
   const h=Math.max(keep&&floors===3?.09:.031,.03+.022*(floors-1))
   const p=(x,y,t)=>center.clone().addScaledVector(u,x).addScaledVector(v,y).add(V(0,0,t))
   const coords=(x,y)=>({x:(x-center.x)*u.x+(y-center.y)*u.y,y:(x-center.x)*v.x+(y-center.y)*v.y})
   const plot=Realm.dwelling({tile:site.tileId,index:plots.length,slot,role,name,profile,laneRadius,band,owner,center,a,side,d,keep,coords,w,b,p,h,floors})
+  if(lot?.industry){
+   plot.industry=lot.industry
+   plot.host.job=estates[lot.industry][1]
+   plot.rooms[0].name=estates[lot.industry][0]+'大厅'
+   if(lot.industry==='academy')plot.role='academy'
+  }
   plot.front=p(0,laneRadius,0)
   const frontage=lot?Math.round((Math.atan2(center.y,center.x)-origin)*N/tau+N)%N:j
   plot.zone=keep?'行政区':sectors[frontage].zone
@@ -200,14 +206,15 @@ function borough(ctx){
    plot.name=craft+' · '+(j+1)+(Number(slot.split('/')[2])>0?'东':'西')
    plot.host.name=craft+'掌柜'
   }
-  const color=keep?'#294968':profile==='nordic'?'#445562':profile==='adobe'?'#c8804b':roofColors[Math.floor(roll(salt+4)*roofColors.length)]
+  const roof=({academy:'#495984',fort:'#414e57',mine:'#713c2c',port:'#417578',farm:'#ab5033'})[lot?.estate]
+  const color=roof|| (keep?'#294968':profile==='nordic'?'#445562':profile==='adobe'?'#c8804b':roofColors[Math.floor(roll(salt+4)*roofColors.length)])
   // Architectural choices follow the address, never the drawing order.
   let token=world.terrainSeed^site.tileId
   for(const ch of slot)token=hash32(token^ch.charCodeAt(0))
   const farm=!city||lot?.zone?.endsWith('庄园')
   const form=keep?'hall':role==='academy'?'spire':plot.shop?'market':
    farm?(token%2?'cottage':'gable'):band==='estate'||token%3===1?'hip':token%3?'gable':'townhouse'
-  const view={props,roads,quad,post,color,form,token,farm}
+  const view={props,roads,quad,post,color,form,token,farm,estateRoof:roof,estate:lot?.estate}
   plot.form=form
   const first=props.pos.length
   plot.applyPose=realmViews.house(plot,view)
@@ -335,10 +342,21 @@ function streetNetwork(street,links,radii,walls,paved,routes,grid){
  for(const route of routes){
   if(!route.sections.length)continue
   let prev=route.entry??at.at(-1)[headings.indexOf(route.a)]
-  for(const [left,right] of route.sections){
+  for(const section of route.sections){
+   const [left,right]=section
    const next=nodes.push(left.clone().lerp(right,.5).setZ(0))-1
    edges.push([])
    join(prev,next)
+   for(const spur of section.spurs||[]){
+    const attach=(i,p)=>{
+     const n=nodes.push(p.clone().setZ(0))-1
+     edges.push([])
+     join(i,n)
+     return n
+    }
+    const hub=attach(spur.approach.reduce(attach,next),spur.hub)
+    for(const front of spur.branches)attach(hub,front)
+   }
    prev=next
   }
   exits.set(route.neighbor,nodes[prev])
@@ -586,9 +604,9 @@ function quarterStreets(ctx,layout,angle,z,lane,plazas,roll){
  const cols=rural?[-.57,-.32,-.02,.26,.56]:ribbon?[-.55,-.18,.18,.55]:[-.49,-.173,.165,.49]
  const main=rows.indexOf(0),phase=roll(703)*2*pi
  const junction=rows.map((y,j)=>cols.map((x,i)=>{
-  const bend=Math.sin(5*x+phase)*(rural?.09:ribbon?.049:.026)
-  const a=x+(roll(800+j*11+i)-.5)*.04+.06*y
-  const b=y+bend+(roll(900+j*11+i)-.5)*(rural?.06:.026)
+  const bend=Math.sin(5*x+phase)*(rural?.09:ribbon?.057:.052)
+  const a=x+(roll(800+j*11+i)-.5)*.076+.097*y
+  const b=y+bend+(roll(900+j*11+i)-.5)*(rural?.06:.043)
   const id=node(point(a,b))
   if(i===1||j===main&&i===2)plazas.push(nodes[id])
   return id
@@ -681,8 +699,11 @@ function quarterStreets(ctx,layout,angle,z,lane,plazas,roll){
   for(const s of sorted){
    const length=s.a.distanceTo(s.b)
    const count=Math.floor((length-(rural?.047:.079))/(rural?.097:.085))
-   for(const sign of [-1,1])for(let i=0;i<count;i++){
-    candidate(s,length/2+(i-(count-1)/2)*(rural?.097:.085),sign,false)
+   for(const sign of [-1,1]){
+    const offset=(roll(2400+s.start*11+sign)-.5)*.034
+    for(let i=0;i<count;i++){
+     candidate(s,length/2+offset+(i-(count-1)/2)*(rural?.097:.083),sign,false)
+    }
    }
   }
   hall=lots.shift()

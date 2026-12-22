@@ -111,8 +111,8 @@ function surveyLand(src,civil){
   const u=d?clamp(((x/d-a.x)*(m.x-a.x)+(y/d-a.y)*(m.y-a.y))/a.distanceToSquared(m),0,1):0
   return src.environment(j,u,d)
  }
- function climateAt(x,y,z){
-  const env=habitatAt(x,y),r=.016
+ function climateAt(x,y,z,anchor){
+  const env=anchor?habitatAt(x+anchor.x,y+anchor.y):habitatAt(x,y),r=.016
   const h=(x,y)=>floor.sample(x,y)?.z??z
   const dx=(h(x+r,y)-h(x-r,y))/(2*r),dy=(h(x,y+r)-h(x,y-r))/(2*r)
   const slope=Math.hypot(dx,dy)

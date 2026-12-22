@@ -119,6 +119,7 @@ function remap(w,f){
  const old=w.frequency===undefined?null:gridFor(w.frequency)
  const source=gridFor(f).map(c=>old?closestCell(old,c.axis):oldIndex(geo(c.axis)))
  const next={...w,frequency:f,tiles:source.map(i=>w.tiles[i].slice()),sites:anchorSites(w.sites,gridFor(f),old)}
+ if(w.regions)next.regions=Object.fromEntries(source.flatMap((i,j)=>w.regions[i]==null?[]:[[j,w.regions[i]]]))
  if(w.vacant){
   const blocked=new Set(w.vacant)
   next.vacant=source.flatMap((i,j)=>blocked.has(i)?[j]:[])

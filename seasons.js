@@ -1,8 +1,8 @@
 'use strict'
 // One simulation per journey. Time is measured in game minutes since day 1.
 const Seasons=(()=>{
- const names={bread:'面包',herbs:'月草',seed:'麦种',wheat:'小麦',root:'霜萝',bulb:'萝种',wood:'木材',wool:'羊毛',tonic:'回春露',sickle:'镰刀',rune:'月纹符'}
- const prices={bread:4,herbs:3,seed:1,wheat:3,root:5,bulb:2,wood:2,wool:8,tonic:10}
+ const names={ore:'铁矿石',iron:'熟铁',fish:'海鱼',bread:'面包',herbs:'月草',seed:'麦种',wheat:'小麦',root:'霜萝',bulb:'萝种',wood:'木材',wool:'羊毛',tonic:'回春露',sickle:'镰刀',rune:'月纹符'}
+ const prices={ore:5,iron:12,fish:4,bread:4,herbs:3,seed:1,wheat:3,root:5,bulb:2,wood:2,wool:8,tonic:10}
  const recipes={
   bread:{input:{wheat:2},duration:60},
   tonic:{input:{herbs:2,root:1},duration:100},

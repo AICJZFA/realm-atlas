@@ -48,7 +48,13 @@ test('a walking tile covers 100 km² including the pentagons, with normal sized 
   assert.ok(Math.abs(area*metres**2-1e8)<50)
   assert.ok(t.places.length>=3)
   if(id!==seat)continue
+  assert.ok(frame.origin.distanceTo(frame.centroid)*metres>800)
   const plots=t.town.plots
+  assert.ok(plots.some(h=>h.band==='ward'))
+  for(const h of plots){
+   const w=frame.toWorld(h.center.x,h.center.y),v=frame.toLocal(w.x,w.y)
+   assert.ok(v&&v.distanceTo(h.center.clone().setZ(0))<1e-6)
+  }
   assert.equal(t.town.layout,'quarters')
   assert.ok(t.town.bridges.length>0)
   for(const p of t.town.bridges)assert.ok(t.footing(p.x,p.y).road)
@@ -61,7 +67,7 @@ test('a walking tile covers 100 km² including the pentagons, with normal sized 
    assert.ok(a.distanceTo(b)*metres<20)
    if(h.band==='frontage'){
     const gate=Number(h.slot.split('/')[1])
-    assert.ok(h.center.distanceTo(t.along(gate,.5,1))<.62)
+    assert.ok(h.center.distanceTo(t.along(gate,ctx.crossingAt(t.ports.get(source.edges[gate]),id),1))<.62)
     assert.ok(t.town.network.path(h.door,t.town.plazas[0]).length)
    }
    if(h.band==='outpost'||h.band==='frontage'){
@@ -74,6 +80,9 @@ test('a walking tile covers 100 km² including the pentagons, with normal sized 
    const v=p.point
    assert.ok(!t.town.walls(v.x,v.y))
    assert.ok(t.floor.sample(v.x,v.y))
+  }
+  for(const road of t.routes){
+   for(let k=1;k<road.length;k++)assert.ok(road[k].distanceTo(road[k-1])<1.7)
   }
   for(const r of t.town.routes){
    for(const [a,b] of r.sections){
@@ -88,8 +97,11 @@ test('a walking tile covers 100 km² including the pentagons, with normal sized 
    const a=t.along(source.edges.indexOf(next),k/80,1),b=u.along(other.edges.indexOf(id),1-k/80,1)
    const A=t.footing(a.x,a.y),B=u.footing(b.x,b.y)
    assert.ok(frame.toWorld(a.x,a.y,A.z+source.baseZ).distanceTo(fr.toWorld(b.x,b.y,B.z+other.baseZ))<1e-5)
-   if(k===40)assert.ok(A.road&&B.road)
   }
+  const stop=ctx.crossingAt(t.ports.get(next),id)
+  const p=t.along(source.edges.indexOf(next),stop,1)
+  const q=u.along(other.edges.indexOf(id),1-stop,1)
+  assert.ok(t.footing(p.x,p.y).road&&u.footing(q.x,q.y).road)
  }
 })
 test('streamed vegetation repeats with no extra saved parcels',()=>{
@@ -118,8 +130,9 @@ test('an expanded map keeps original IDs and connects city, bridge and opposite 
  assert.ok(bridge.terrain.span)
  for(const id of run('[left,right]')){
   const side=map.patches.get(id)
-  const a=side.terrain.along(side.source.edges.indexOf(bridge.id),.5,1)
-  const b=bridge.terrain.along(bridge.source.edges.indexOf(id),.5,1)
+  const u=ctx.crossingAt(side.terrain.ports.get(bridge.id),id)
+  const a=side.terrain.along(side.source.edges.indexOf(bridge.id),u,1)
+  const b=bridge.terrain.along(bridge.source.edges.indexOf(id),1-u,1)
   const p=side.frame.toWorld(a.x,a.y)
   assert.ok(p.distanceTo(bridge.frame.toWorld(b.x,b.y))<1e-6)
   const g=side.terrain.footing(a.x,a.y),h=bridge.terrain.footing(b.x,b.y)
@@ -176,4 +189,44 @@ test('riverside villages and port streets keep the bridge and all entrances acce
    assert.ok(town.network.path(h.door,town.plazas[0]).length)
   }
  }
+})
+
+test('Settlement demand moves bridge landings and changes the built width',()=>{
+ const versions=run(`(()=>{
+  world=sample(true,6);world.expanded=true;cells=gridFor(6)
+  world.tiles=cells.map(()=>[PLAIN,0,1])
+  const river=cells.find(c=>c.near.length===6&&c.near.every(n=>n.near.length===6))
+  world.tiles[river.i]=[RIVER,0,1]
+  return [10,900000,10].map(population=>{
+   world.sites=[0,3].map((k,i)=>({tileId:river.near[k].i,model:'city',expand:false,population:i?10:population}))
+   clearCivilization()
+   const span=travelWorld(true).plan.spans.get(river.i)
+   return [span.first.stop,span.last.stop,span.first.width]
+  })
+ })()`)
+ assert.deepEqual(versions[0],versions[2])
+ assert.ok(versions[1][2]>versions[0][2])
+ assert.notDeepEqual(versions[1].slice(0,2),versions[0].slice(0,2))
+})
+
+test('Regions radiate 3-2-1, respect asymmetric centres and preserve underlying biomes',()=>{
+ run(`
+  world=sample(true,6);cells=gridFor(6)
+  world.tiles=cells.map(()=>[PLAIN,0,1])
+  const hub=cells.find(c=>c.near.length===6&&c.near.every(n=>n.near.length===6))
+  world.regions=Object.fromEntries(areaOf(hub.i,3).map(i=>[i,0]))
+  world.regions[hub.i]=3
+  hub.near.forEach((c,j)=>world.tiles[c.i][0]=[SNOW,SAND,FOREST,PLAIN,SAND,SNOW][j])
+ `)
+ const raw=run('snapshot()'),levels=run('Array.from(generateSettlements(world,cells).byId.values(),s=>s.civLevel)')
+ assert.deepEqual([1,2,3].map(n=>levels.filter(v=>v===n).length),[12,6,1])
+ assert.equal(raw,run('snapshot()'))
+ assert.equal(run('validate(JSON.parse(snapshot())).regions[hub.i]'),3)
+ const second=run(`(()=>{
+  const a=hub.near[0].i,b=hub.near[3].i
+  world.regions[a]=4;world.regions[b]=1
+  const map=generateSettlements(world,cells).byId
+  return [a,hub.i,b].map(i=>map.get(i).civLevel)
+ })()`)
+ assert.deepEqual([...second],[4,3,1])
 })

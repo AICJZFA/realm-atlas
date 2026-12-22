@@ -60,6 +60,8 @@ function validate(w){
   if(tile.length===4&&!styles[type].some(s=>s.key===tile[3]))throw Error()
   if(!Number.isFinite(tile[2])||(type===5?owner!==-1||tile[2]!==0:tile[2]<0||tile[2]>maxLevel))throw Error()
  }
+ if(w.regions!==undefined&&(!w.regions||Array.isArray(w.regions)||typeof w.regions!=='object'||
+  Object.entries(w.regions).some(([k,v])=>String(+k)!==k||!ok(+k,w.tiles.length)||+k<0||!Number.isInteger(v)||v<0||v>5)))throw Error()
  if(w.vacant!==undefined&&(!Array.isArray(w.vacant)||w.vacant.length>w.tiles.length||w.vacant.some(i=>!Number.isInteger(i)||i<0||i>=w.tiles.length)))throw Error()
  if(w.sites===undefined)w.sites=defaultSites()
  if(!Array.isArray(w.sites)||w.sites.length>cellCount(18))throw Error()

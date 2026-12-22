@@ -2,7 +2,7 @@
 
 // A district is a collection of original cells. Only the visible joins are
 // derived here. All roads use a common cross-section at the shared edge.
-function planCities(layout,sites,radius,unit,water){
+function planCities(layout,sites,radius,unit,water,centres){
  const blocks=new Map(),roads=new Map(),spans=new Map(),landings=new Set()
  const owner=i=>world.tiles[i]?.[1],type=i=>world.tiles[i]?.[0]
  const edges=i=>terrainEdges(i,layout)
@@ -99,7 +99,9 @@ function planCities(layout,sites,radius,unit,water){
         !isWater(type(e[(j+N-1)%N]))&&turn===N-2))continue
      const score=(built?100:0)-path.length*8-bend*2.5-Math.abs(at(a)-at(z))/unit+
       (rankOf(sites.get(a))+rankOf(sites.get(z)))*.22
-     choices.push({a,z,built,path:[...path],score})
+     const origin=centres?.get(a),target=centres?.get(z)
+     const demand=origin&&target?2*Math.sqrt(origin.mass*target.mass)-4*origin.axis.distanceTo(target.axis)/unit:0
+     choices.push({a,z,built,path:[...path],score:score+demand})
     }
     if(N!==6)break
     last=i;i=e[(j+3)%N]

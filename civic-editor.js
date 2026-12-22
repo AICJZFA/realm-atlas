@@ -5,7 +5,7 @@ function enterCivilization(id){
  adjustId=id;civBrush='';switchTo(CIV)
 }
 function centerSettlement(){
- const city=world.sites.filter(p=>rankOf(p)).sort((a,b)=>rankOf(b)-rankOf(a))[0]
+ const city=[...society().byId.values()].filter(p=>rankOf(p)).sort((a,b)=>rankOf(b)-rankOf(a))[0]
  if(!city)return
  turning=false;civBrush='';adjustId=city.tileId
  if(flat){
@@ -25,16 +25,34 @@ function cityInfo(){
   plan?.landings.has(i)?'桥头 · 对岸道路延伸至此':''
  if(line.textContent!==text)line.textContent=text
 }
+const regionTools={area:'划定区域',5:'5 级 · 王都',4:'4 级 · 城市',3:'3 级 · 城镇',2:'2 级 · 村落',1:'1 级 · 营地',clear:'移出区域'}
 function civicList(list){
- const models=Object.keys(grade).filter(m=>m!=='none').sort((a,b)=>grade[b]-grade[a])
- for(const model of models){
-  const b=action(structures[model],()=>{
-   civBrush=civBrush===model?'':model;turning=false;show()
-  },civBrush===model)
-  b.prepend(structureIcon(model))
-  el('small',grade[model]+' 级',b)
-  b.title=structures[model]+' · '+grade[model]+' 级，选中后拖动放置'
+ for(const key of ['area','5','4','3','2','1','clear']){
+  const b=action(regionTools[key],()=>{civBrush=civBrush===key?'':key;turning=false;show()},civBrush===key)
+  if(+key)b.prepend(structureIcon(typical[+key]))
   list.append(b)
+ }
+}
+function paintRegion(i,tool,owner=sel[2]){
+ if(tool==='clear'){
+  if(world.regions)delete world.regions[i]
+  setVacant(i,true);return
+ }
+ if(!world.countries[owner]||!habitable(world.tiles[i][0]))return
+ const areas=world.regions??={}
+ const level=+tool||0
+ const add=(id,value)=>{world.tiles[id][1]=owner;areas[id]=value;setVacant(id,false)}
+ add(i,level)
+ // A placed centre starts its own catchment without annexing foreign land.
+ let front=[i]
+ for(let ring=1;ring<level;ring++){
+  const next=[]
+  for(const id of front)for(const {i:n} of cells[id].near){
+   const [t,k]=world.tiles[n]
+   if(!habitable(t)||k>=0&&k!==owner||areas[n]!=null||world.vacant?.includes(n))continue
+   add(n,0);next.push(n)
+  }
+  front=next
  }
 }
 function civSelect(text,id,options,value,fn){
@@ -85,16 +103,18 @@ function civicPick(i){
 }
 function civicPanel(detail){
  const i=adjustId,p=i<0?null:society().byId.get(i),rank=rankOf(p)
- const title=el('h2',civBrush?'放置'+structures[civBrush]:i<0?'文明地块':rank?structures[p.model]:'未建聚落')
- if(civBrush||rank)title.prepend(structureIcon(civBrush||p.model))
+ const title=el('h2',civBrush?regionTools[civBrush]:i<0?'文明区域':rank?structures[p.model]:'未建聚落')
+ if(!civBrush&&rank)title.prepend(structureIcon(p.model))
+ civSelect('所属国家','regionOwner',world.countries.map((c,i)=>[i,c.name]),sel[2],v=>{sel[2]=+v;show()})
+ el('p','拖动划区自动选址。选择等级可指定中心，向外每圈降低一级。自动扩展不越国界。')
  el('small',i<0?'聚落　//　'+[...society().byId.values()].filter(p=>rankOf(p)).length+' 块':
   '地块 #'+(i+1)+'　//　'+terrains[world.tiles[i][0]]+'　·　'+altitude(world.tiles[i][2]))
  const controls=el('div','');controls.className='actions'
  controls.append(action('单块编辑',()=>{civBrush='';turning=false;show()},!civBrush))
  if(i>=0)controls.append(action('地块详图',()=>survey.open(i),true))
- if(world.sites.some(p=>rankOf(p)))controls.append(action(world.sites.some(p=>p.model==='capital')?'定位王都':'定位中心',centerSettlement))
+ if(society().byId.size)controls.append(action('定位中心',centerSettlement))
  if(i<0){
-  el('p',civBrush?'拖动放置，选择「单块编辑」可停止放置。':'点选地图上的地块即可编辑。也可以先从左侧选择聚落模型，再拖动放置。')
+
   const dl=el('dl','')
   for(let n=5;n>=1;n--){
    const count=Array.from(society().byId.values()).filter(p=>rankOf(p)===n).length
@@ -108,7 +128,7 @@ function settlementFields(i,p,rank){
  const [type,k]=world.tiles[i]
  if(type===SEA&&!rank){el('p','海洋不划分领土。选择临海陆地可建立港口。');return}
  const c=world.countries[k]
- const info=el('div',p?.auto?'自动 · '+society().byId.get(p.sourceId).name+' 辖区':rank?p.name+' · '+(p.districts||0)+' 块附属聚落':'选择模型建立聚落，或直接设置领土。')
+ const info=el('div',p?.regional?p.belt+' · '+rankLabel(rank):p?.auto?'自动 · '+society().byId.get(p.sourceId).name+' 辖区':rank?p.name+' · '+(p.districts||0)+' 块附属聚落':'选择模型建立聚落，或直接设置领土。')
  info.className='civ-note'
  el('div','',info).id='cityInfo'
  const dl=el('dl','')

@@ -1,13 +1,23 @@
 'use strict'
 // Render adapters. Only this backend knows how batched door vertices are stored.
-function timberHouse({p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,height}},{props,roads,quad,post,color,form,token=0,farm}){
-  const timber=profile==='harbor'?'#364452':'#52362b'
+function timberHouse({industry,p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,height}},{props,roads,quad,post,color,form,estateRoof,estate,token=0,farm}){
+  const desert=profile==='adobe',ice=profile==='nordic',academy=industry==='academy',fort=industry==='fort'
+  const timber=desert?'#ad7044':ice?'#443833':profile==='harbor'?'#364452':'#52362b'
   const shop=form==='market'
   const gable=form==='gable'||form==='spire'||form==='townhouse'
   const hip=form==='hip'||form==='cottage'
-  const cream=keep?'#c3b7a2':profile==='adobe'?'#e2ae76':profile==='nordic'?'#bb9064':band==='work'?'#b8ab98':['#f0d7a5','#e6c194','#f0e0b2','#d4baa0'][token%4]
+  const cream=fort?'#8f908a':academy?'#dbd5eb':keep?'#c3b7a2':profile==='adobe'?'#e2ae76':profile==='nordic'?'#bb9064':band==='work'?'#b8ab98':['#f0d7a5','#e6c194','#f0e0b2','#d4baa0'][token%4]
+  // Estate details use the local facade frame and leave the door gap free.
+  if(estate==='port'||estate==='farm'||estate==='mine'||estate==='works'){
+   const cloth=estate==='port'?'#288688':estate==='farm'?'#bc6039':'#6b5147'
+   for(let i=0;i<8;i++){
+    const x=w*(i/4-1),X=x+w/4
+    quad(p(x,b,h-.002),p(X,b,h-.002),p(X,b+.013,h-.008),p(x,b+.013,h-.008),i%2?cloth:'#f3d598')
+   }
+   for(const s of [-1,1])post(p(s*(w-.004),b+.012,0),.0013,0,h-.008,timber,.0013,5)
+  }
   const rise=profile==='nordic'?.042:profile==='adobe'?.012:gable?.035:hip?.023:.026
-  const cap=keep?'#294968':form==='cottage'?['#ba8544','#987443'][(token>>>1)%2]:color
+  const cap=academy?'#57468c':ice?'#ebf5f7':estateRoof?estateRoof:profile==='harbor'?'#397379':keep?'#294968':form==='cottage'?['#ba8544','#987443'][(token>>>1)%2]:color
   // The door always faces +Y. Rotate just the roof frame for street gables.
   const W=(gable?b:w)+.005,B=(gable?w:b)+.005
   const ridge=hip?W*.42:W
@@ -38,6 +48,17 @@ function timberHouse({p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,h
      flank(y-.0006,y+.0006,l+.006,l+.016,timber,.0015)
     }
    }
+   if(desert||fort){
+    if(s===1)quad(p(-w,-b,h),p(w,-b,h),p(w,b,h),p(-w,b,h),cream)
+    const ledge=fort?'#736f64':'#cd9353'
+    panel(-w,w,h-.002,h+.005,ledge,s*b)
+    flank(-b,b,h-.002,h+.005,ledge)
+    for(let i=-3;i<=3;i++){
+     const x=w*i/3.5
+     panel(x-.003,x+.003,h+.005,h+.013,cream,s*b)
+     flank(b*i/3.5-.003,b*i/3.5+.003,h+.005,h+.013,cream)
+    }
+   }else{
    const left=roof(-W,s*B,h-.002),right=roof(W,s*B,h-.002)
    const end=roof(s*ridge,0,h+rise)
    quad(left,right,roof(ridge,0,h+rise),roof(-ridge,0,h+rise),cap)
@@ -55,6 +76,7 @@ function timberHouse({p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,h
     }
     const x=s*(W-.0038)
     quad(roof(x,-.001,h-.003),roof(x,.001,h-.003),roof(x,.001,h+rise),roof(x,-.001,h+rise),timber)
+   }
    }
    const x=s*(w-.002)
    panel(x-.002,x+.002,0,h,timber)
@@ -84,8 +106,27 @@ function timberHouse({p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,h
   for(const l of [.005,.016])panel(-gap,gap,l,l+.001,'#422e24',b+.0007)
   panel(.006,.008,.009,.011,'#f4ca65',b+.001)
   const end=props.pos.length
+  if(academy||desert&&token%3===0){
+   const base=p(0,0,h),r=Math.min(w,b)*.77
+   for(let i=0;i<6;i++)post(base,r*Math.cos(i*pi/12),i*.004,.004,academy?'#51448f':'#248d88',r*Math.cos((i+1)*pi/12),12)
+   post(base,.003,.024,.026,'#e0aa45',0)
+  }
+  if(academy||fort){
+   for(const s of [-1,1]){
+    const base=p(s*(w-.007),b-.006,0)
+    post(base,.012,0,h+.025,fort?'#837f78':'#eee2cc',.012,8)
+    post(base,.014,h+.025,.006,'#c48f40')
+    post(base,.016,h+.031,.05,academy?'#483774':'#414c59',.001,8)
+    post(base,.003,h+.081,.018,'#edc46c',0)
+    const x=s*.019
+    panel(x-.005,x+.005,.021,h-.01,academy?'#62429b':'#a33135',b+.003)
+    panel(x-.001,x+.001,.026,h-.015,'#ffcf6b',b+.0034)
+   }
+  }
+  if(!desert&&!fort){
   post(p(-w*.68,-.01,0),.006,h,.039,'#82685b',.006,4)
   post(p(-w*.68,-.01,0),.008,h+.036,.005,'#544639',.008,4)
+  }
   if(form==='townhouse'&&h>.04){
    // A shallow projecting gallery leaves the street and the hinge clear.
    quad(p(-w,b,.025),p(w,b,.025),p(w,b+.011,.025),p(-w,b+.011,.025),timber)
@@ -105,7 +146,7 @@ function timberHouse({p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,h
     post(p(s*.022,b+.009,0),.006,.007,.007,'#578041',.002)
    }
   }
-  if((keep||role==='academy')&&!farm){
+  if((keep||role==='academy')&&!farm&&!academy&&!desert){
    for(const sign of [-1,1])for(let k=0;k<8;k++){
     const q=(j,t,R=.021)=>p(sign*w+Math.cos(j*pi/4)*R,-b+Math.sin(j*pi/4)*R,t)
     quad(q(k,0),q(k+1,0),q(k+1,h+.04),q(k,h+.04),'#d5c7ac')

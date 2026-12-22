@@ -8,17 +8,83 @@ const parcelArea=parcelM2/metresPerUnit**2
 const walkScale=Math.sqrt(parcelArea/(1.5*Math.sqrt(3))),groundScale=.42,buildingScale=.29
 // A saved elevation step is 100 metres at every grid frequency.
 const parcelRadiusM=walkScale*metresPerUnit
+// Compact maps put an entire city into a few hundred metres. Grade each
+// contiguous settlement as one plateau, retaining the original atlas data.
+function districtGrades(sites,scale){
+ const grades=world.tiles.map(t=>t[2])
+ if(scale>1)return grades
+ const pending=new Set([...sites].filter(([i,s])=>rankOf(s)&&habitable(world.tiles[i][0])).map(([i])=>i))
+ for(const i of pending){
+  const group=[i]
+  pending.delete(i)
+  for(const id of group)for(const n of cells[id].near)if(pending.delete(n.i))group.push(n.i)
+  const mean=group.reduce((v,n)=>v+grades[n],0)/group.length
+  for(const n of group)grades[n]=mean
+ }
+ return grades
+}
+// Resolve centres in globe coordinates before selecting bridges. Each street
+// planner later reconstructs the same point in its own local coordinate frame.
+function settlementCentres(sites){
+ const centres=new Map()
+ for(const [i,site] of sites){
+  if(!rankOf(site)||!habitable(world.tiles[i][0]))continue
+  const c=cells[i],N=c.near.length
+  const roll=k=>hash32(world.terrainSeed^Math.imul(i+1,15485863)^Math.imul(k+1,19609))/4294967296
+  const scores=c.near.map(({i:n},j)=>{
+   const wet=isWater(world.tiles[n][0]),other=rankOf(sites.get(n))
+   return 2*roll(351+j)+(wet?(site.model==='harbor'?7:3.6):other?2+other*.25:0)
+    -(wet?0:Math.min(3,.52*Math.abs(world.tiles[i][2]-world.tiles[n][2])))
+  })
+  const j=scores.indexOf(Math.max(...scores)),u=.26+.48*roll(361),r=.22+.15*roll(362)
+  const axis=c.axis.clone().lerp(c.corners[j].clone().lerp(c.corners[(j+1)%N],u),r).normalize()
+  const mass=rankOf(site)+Math.min(4,Math.log1p(site.population||0)/3)
+  centres.set(i,{j,u,r,axis,mass})
+ }
+ return centres
+}
+function crossingAt(port,id){
+ return port?.stop==null ? .5 : port.owner===id ? port.stop : 1-port.stop
+}
+function placeCrossings(plan){
+ const point=i=>plan.centres.get(i)?.axis||cells[i].axis
+ const mass=i=>plan.centres.get(i)?.mass||1
+ function assign(a,b,gate,from=a,to=b){
+  if(gate.stop!=null)return
+  const c=cells[a],j=c.near.findIndex(n=>n.i===b)
+  const start=c.corners[j],end=c.corners[(j+1)%c.corners.length]
+  const d=end.clone().sub(start),size=d.length()
+  // Larger towns draw the crossing toward their access axis. The shared
+  // portal is chosen once, with opposite orientation on the other side.
+  let best=Infinity
+  for(let k=8;k<=24;k++){
+   const u=k/32,q=start.clone().lerp(end,u).normalize()
+   const cost=(q.distanceTo(point(from))*Math.sqrt(mass(from))+q.distanceTo(point(to))*Math.sqrt(mass(to)))/size
+    +.08*(u-.5)**2
+   if(cost<best){gate.owner=a;gate.stop=u;best=cost}
+  }
+  const flow=plan.flow?.get(Math.min(a,b)+'/'+Math.max(a,b))||0
+  gate.width=clamp(.012+.002*(mass(from)+mass(to))+.005*Math.log1p(flow),.016,.044)
+ }
+ for(const [id,s] of plan.spans){
+  assign(s.from,id,s.first,s.a,s.z);assign(id,s.to,s.last,s.a,s.z)
+ }
+ for(const [a,links] of plan.roads)for(const [b,g] of links)assign(a,b,g)
+}
 function travelWorld(civil){
  const scale=Math.sqrt(tileAreaM2(cells.length,world.expanded)/parcelM2)
  const unit=Math.sqrt(4*pi/(cells.length*1.5*Math.sqrt(3)))
  const step=unit*100/(groundScale*parcelRadiusM)
- const radius=i=>1+step*world.tiles[i][2]
+ const sites=society().byId
+ const grades=civil?districtGrades(sites,scale):null
+ const radius=i=>1+step*(grades?grades[i]:world.tiles[i][2])
  const raised=(v,z)=>v.clone().multiplyScalar(z)
  const heights=buildRelief(cells,radius,unit),land=buildLandscapes(cells,radius,unit)
- const sites=society().byId
  const street=i=>1+(radius(i)-1)*groundScale/buildingScale
  const levels=heights.map(p=>p?.level?{level:1+(p.level-1)*groundScale/buildingScale}:null)
- const plan=planCities(cells,sites,street,unit,levels)
+ const centres=scale>1&&civil?settlementCentres(sites):null
+ const plan=planCities(cells,sites,street,unit,levels,centres)
+ plan.centres=centres
  // Build shared gate cross-sections for every overland trade connection.
  if(civil&&typeof freightRoutes==='function'){
   plan.freight=freightRoutes(sites,cells,world.tiles,plan)
@@ -65,6 +131,7 @@ function travelWorld(civil){
   gate.width=gate.trail!==undefined?.027:internal?.033:rank>=4?.031:.027
  }
  for(const span of plan.spans.values())span.first.width=span.last.width=.035
+ if(centres)placeCrossings(plan)
  const altitude=i=>(radius(i)-1)/unit*groundScale
  const type=i=>world.tiles[i][0]
  const water=i=>(heights[i]?.level-1)/unit*groundScale||0
@@ -124,7 +191,7 @@ function travelWorld(civil){
     if(ta===PIT&&tb===PIT)f=fill(t/.54)
     let z=v+(center-v)*f
     if(port&&!(plan.spans.has(a)&&plan.spans.has(b))){
-     const shoulder=fill((port.width+.14-Math.abs(u-.5))/.14)
+     const shoulder=fill((port.width+.14-Math.abs(u-crossingAt(port,a)))/.14)
      z+=(lane-z)*shoulder
     }
     // Preserve small continuous ripples on the surface of dunes and magma.
@@ -213,8 +280,10 @@ function travelChart(worldData,center,previous){
   const cell=cells[id],origin=project(cell.axis),N=ring.length
   const offset=cell.corners.map(v=>(nodes.get(v)?.clone()||project(v)).sub(origin))
   const cross=(a,b)=>a.x*b.y-a.y*b.x
-  const maps=ring.map((a,j)=>{
-   const k=(j+1)%N,b=ring[k],a1=offset[j],b1=offset[k]
+  const anchor=ring.anchor||V()
+  const boundary=ring.map(q=>q.clone().add(anchor))
+  const maps=boundary.map((a,j)=>{
+   const k=(j+1)%N,b=boundary[k],a1=offset[j],b1=offset[k]
    const det=cross(a,b),inv=cross(a1,b1)
    return {a,b,a1,b1,det,inv}
   })
@@ -222,16 +291,17 @@ function travelChart(worldData,center,previous){
    x-=origin.x;y-=origin.y
    for(const {a,b,a1,b1,inv} of maps){
     const u=(x*b1.y-y*b1.x)/inv,v=(y*a1.x-x*a1.y)/inv
-    if(u>=-1e-7&&v>=-1e-7&&u+v<=1+margin)return V(u*a.x+v*b.x,u*a.y+v*b.y)
+    if(u>=-1e-7&&v>=-1e-7&&u+v<=1+margin)return V(u*a.x+v*b.x-anchor.x,u*a.y+v*b.y-anchor.y)
    }
   }
   function toWorld(x,y,z=0,out=V()){
+   x+=anchor.x;y+=anchor.y
    const j=Math.floor(((Math.atan2(-x,y)/(2*pi)+1)%1)*N)%N
    const {a,b,a1,b1,det}=maps[j]
    const u=(x*b.y-y*b.x)/det,v=(y*a.x-x*a.y)/det
    return out.set(origin.x+u*a1.x+v*b1.x,origin.y+u*a1.y+v*b1.y,z*walkScale)
   }
-  return {origin,toLocal,toWorld,offset}
+  return {origin:toWorld(0,0),centroid:origin,anchor,toLocal,toWorld,offset}
  }
  return {axis,east,north,project,frame,center}
 }

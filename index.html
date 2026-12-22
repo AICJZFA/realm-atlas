@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>疆域 // 轨道战术终端</title><link rel="icon" href="data:,"><link rel="stylesheet" href="terminal.css?v=basin2"><link rel="stylesheet" href="survey.css?v=basin2">
-<link rel="stylesheet" href="mobile.css?v=basin2">
+<title>疆域 // 轨道战术终端</title><link rel="icon" href="data:,"><link rel="stylesheet" href="terminal.css?v=guilds1"><link rel="stylesheet" href="survey.css?v=guilds1">
+<link rel="stylesheet" href="mobile.css?v=guilds1">
 <body>
 <div id="phoneHead"><button id="menu">☰　疆域</button><button id="viewMode">球体</button><button id="undoTap">撤销</button><button id="redoTap">重做</button></div>
 <div id="sheet" hidden><div id="sheetBar"><button id="grip">收起</button><button id="visit">进入地块</button></div></div>
@@ -12,8 +12,8 @@
 <button data-view="globe">球体</button><button data-view="projection" title="投影当前朝向的半球">平面投影</button><button data-view="world" title="在独立的全图界面查看所有地块">完全展开</button>
 </div><button data-tab>总览</button><button data-tab>地块编辑</button><button id="rotate" aria-pressed="true" title="鼠标离开星球时缓慢自转">自转 · 开</button><button id="layers">图层</button><button id="undo">撤销</button><button id="redo">重做</button><button id="load">导入</button><button id="export">导出</button><time></time></nav>
 <main>
-<aside><h1></h1><small id="subtitle"></small><div id="domain" hidden><button data-sub="1">自然地形</button><button data-sub="4">文明地块</button></div>
-<div id="civTabs" hidden><button data-sub="4">聚落</button><button data-sub="2">国家</button><button data-sub="3">阵营</button></div>
+<aside><h1></h1><small id="subtitle"></small><div id="domain" hidden><button data-sub="1">自然地形</button><button data-sub="4">文明区域</button></div>
+<div id="civTabs" hidden><button data-sub="4">划区</button><button data-sub="2">国家</button><button data-sub="3">阵营</button></div>
 <section id="list"></section><section id="hint"></section></aside>
 <article><div id="orbit"><div id="viewport"><canvas id="globe"></canvas><canvas id="overlay" aria-label="查看地图与编辑地块"></canvas></div>
 <div id="mapInfo" hidden></div>
@@ -45,9 +45,9 @@
   <button id="surveyNote">编辑地块</button>
  </div>
  <button id="journalButton" title="旅程手册（B）">▤　旅程手册　<small id="journeyClock"></small></button><div id="encounter" hidden></div><button id="interact" class="primary" hidden></button><div class="survey-bottom">
-  <div><button id="surveyOut" aria-label="拉远">−</button><button id="surveyQuarter" hidden>街区</button><button id="surveyView" class="primary">俯视全图</button><button id="surveyIn" aria-label="拉近">＋</button><button id="surveyReset">复位</button></div>
-  <small>WASD 或点地移动　/　Shift 奔跑　/　E 互动　/　B 旅程手册　/　拖动环视　/　滚轮缩放至大地图　/　Esc 返回</small>
+  <div><button id="surveyOut" aria-label="拉远">−</button><button id="surveyQuarter" hidden>街区</button><button id="surveyView" class="primary">俯视全图</button><button id="surveyIn" aria-label="拉近">＋</button><button id="perspective" title="V 切换第一或第三人称">第三人称</button><button id="look" title="L 捕获或释放鼠标">鼠标环视</button><button id="surveyReset">复位</button></div>
+  <small>WASD 移动　/　Shift 奔跑　/　V 人称　/　L 环视　/　E 互动　/　B 手册　/　空格 俯视　/　Esc 释放或返回</small>
  </div>
 </dialog>
-<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=basin2"></script><script src="grid.js?v=basin2"></script><script src="terrain.js"></script><script src="biomes.js?v=basin2"></script><script src="geography.js?v=basin2"></script><script src="world.js?v=basin2"></script><script src="civilization.js"></script><script src="projection.js"></script><script src="relief.js?v=basin2"></script><script src="landscapes.js?v=basin2"></script><script src="settlements.js"></script><script src="urban.js?v=basin2"></script><script src="modules.js?v=basin2"></script><script src="civic-editor.js?v=basin2"></script><script src="spin.js?v=basin2"></script><script src="entities.js?v=basin2"></script><script src="realm-views.js?v=basin2"></script><script src="kingdom.js?v=basin2"></script><script src="seasons.js?v=basin2"></script><script src="commerce.js?v=basin2"></script><script src="homestead.js?v=basin2"></script><script src="realm-life.js?v=basin2"></script><script src="travel.js?v=basin2"></script><script src="survey-land.js?v=basin2"></script><script src="expanse.js?v=basin2"></script><script src="survey-model.js?v=basin2"></script><script src="survey.js?v=basin2"></script><script src="terminal.js?v=basin2"></script><script src="mobile.js?v=basin2"></script></body></html>
+<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=guilds1"></script><script src="grid.js?v=guilds1"></script><script src="terrain.js"></script><script src="biomes.js?v=guilds1"></script><script src="geography.js?v=guilds1"></script><script src="world.js?v=guilds1"></script><script src="civilization.js"></script><script src="projection.js"></script><script src="relief.js?v=guilds1"></script><script src="landscapes.js?v=guilds1"></script><script src="settlements.js"></script><script src="urban.js?v=guilds1"></script><script src="modules.js?v=guilds1"></script><script src="civic-editor.js?v=guilds1"></script><script src="spin.js?v=guilds1"></script><script src="entities.js?v=guilds1"></script><script src="realm-views.js?v=guilds1"></script><script src="kingdom.js?v=guilds1"></script><script src="seasons.js?v=guilds1"></script><script src="commerce.js?v=guilds1"></script><script src="homestead.js?v=guilds1"></script><script src="realm-life.js?v=guilds1"></script><script src="travel.js?v=guilds1"></script><script src="survey-land.js?v=guilds1"></script><script src="expanse.js?v=guilds1"></script><script src="survey-model.js?v=guilds1"></script><script src="survey.js?v=guilds1"></script><script src="terminal.js?v=guilds1"></script><script src="mobile.js?v=guilds1"></script></body></html>
 

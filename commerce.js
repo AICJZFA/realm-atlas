@@ -9,11 +9,13 @@ function tradeLeague(sim,sites,layout,tiles,plan){
  for(const [id,site] of sites){
   if(!rankOf(site)||!habitable(tiles[id][0]))continue
   const rank=rankOf(site),local=layout[id].near.map(c=>tiles[c.i][0])
-  const specialty=({farm:'wheat',lumber:'wood',mine:'root',market:'bread',harbor:'wool',capital:'tonic'})[site.model]||
+  const industries=[...new Set(Object.values(site.uses||{}))]
+  const products=industries.map(k=>estates[k][2])
+  const specialty=products.find(k=>['ore','fish','wool','wheat'].includes(k))||({farm:'wheat',lumber:'wood',mine:'ore',market:'bread',harbor:'fish',capital:'tonic'})[site.model]||
     (local.includes(FOREST)?'wood':local.includes(MARSH)?'herbs':['wheat','wool','bread','herbs','root'][id%5])
   const data=book.towns[id]??={stock:{},fund:100+rank*40}
   for(const g of goods)data.stock[g]??=g===specialty?23:5+hash32(id+g.charCodeAt(0))%6
-  towns.set(id,{id,rank,specialty,name:site.name||'聚落 #'+(id+1),data,routes:[]})
+  towns.set(id,{id,rank,specialty,industries,products,name:site.name||'聚落 #'+(id+1),data,routes:[]})
  }
  const paths=plan.freight||freightRoutes(sites,layout,tiles,plan)
  for(const src of towns.values())src.routes=paths.get(src.id).routes
@@ -63,12 +65,18 @@ function tradeLeague(sim,sites,layout,tiles,plan){
   }
   for(const t of towns.values()){
    const {stock}=t.data
+   const provisions=stock.bread+stock.wheat*3+stock.fish
+   const growth=provisions>=t.rank*3&&t.data.fund>100?1:provisions<t.rank?-2:0
+   t.data.prosperity=clamp((t.data.prosperity??0)+growth,0,28)
    for(const id of goods){
     const demand=id==='bread'?t.rank:1
-    const yieldCount=id===t.specialty?(date.season===3&&id==='wheat'?1:7):['seed','bulb','herbs','bread'].includes(id)?2:0
+    const yieldCount=id==='iron'?0:id===t.specialty?(date.season===3&&id==='wheat'?1:7+Math.floor(t.data.prosperity/7)):t.products.includes(id)?3:['seed','bulb','herbs','bread'].includes(id)?2:0
     const eating=Math.min(stock[id],demand)
     stock[id]=Math.max(stock[id]-eating,Math.min(64,stock[id]-eating+yieldCount))
     t.data.fund+=eating
+   }
+   if(t.industries.includes('works')&&stock.ore>=2&&stock.wood&&stock.iron<63){
+    stock.ore-=2;stock.wood--;stock.iron+=2
    }
    // Bakeries mill local and imported grain before households shop.
    const families=t.rank*3+3
@@ -84,6 +92,7 @@ function tradeLeague(sim,sites,layout,tiles,plan){
     }
     n.hunger=Math.min(100,n.hunger+35)
     if(stock.bread&&n.coins>=2){stock.bread--;n.coins-=2;t.data.fund+=2;n.hunger=Math.max(0,n.hunger-40)}
+    else if(stock.fish&&n.coins){stock.fish--;t.data.fund++;n.coins--;n.hunger=Math.max(0,n.hunger-36)}
     else if(stock.root&&n.coins){stock.root--;n.coins--;t.data.fund++;n.hunger=Math.max(0,n.hunger-32)}
     else if(n.hunger>60){n.hunger-=38;n.coins++} // Gather food outside the walls.
     n.energy=clamp(n.energy+(worked?-13:45)+(n.hunger<40?9:-4),0,100)
@@ -91,8 +100,9 @@ function tradeLeague(sim,sites,layout,tiles,plan){
    }
   }
   for(const t of towns.values()){
-   const id=t.specialty
-   if(t.data.stock[id]<10)continue
+   const id=[...new Set([t.specialty,...t.products])].filter(g=>t.data.stock[g]>=10)
+    .sort((a,b)=>t.data.stock[b]-t.data.stock[a])[0]
+   if(!id)continue
    const targets=t.routes.map(r=>towns.get(r.to)).sort((a,b)=>a.data.stock[id]-b.data.stock[id])
    const b=targets.find(x=>x.data.stock[id]<9&&!book.cargo.some(c=>c.to===x.id&&c.id===id))
    if(b)send(t.id,b.id,id,Math.min(5,10-b.data.stock[id]),day)
@@ -118,7 +128,9 @@ function marketPage(sim,tile,text,act){
  const league=sim.league,t=league.towns.get(tile)
  if(!t)text('p','在有常住人口的聚落可以查看库存和委托商队。')
  else{
+  if(t.industries.length)text('p',t.industries.map(k=>estates[k][0]).join(' · '))
   text('p',t.name+'　特产 · '+Seasons.names[t.specialty]+'　市库 '+t.data.fund+' 金铢')
+  text('small','繁荣度 '+(t.data.prosperity||0)+' / 28　每 7 点提高特产日产量')
   text('small','商品　／　库存　／　买入价 → 卖出价')
   for(const [id,num] of Object.entries(t.data.stock))text('div',Seasons.names[id]+'　'+num+'　'+sim.price(tile,id,true)+' → '+sim.price(tile,id,false))
   text('small',t.routes.length?'托运时预付运费，抵达后自动收款。报价已锁定。':'附近无可通行的陆路或桥梁。')
@@ -228,10 +240,65 @@ function freightRoutes(sites,layout,tiles,plan){
    }
   }
  }
+ if(plan.centres)reinforceRoutes(towns,layout,tiles,plan)
  return towns
 }
 
-// Each patch owns only its local piece. Both sides end on the same midpoint.
+// Demand is routed simultaneously. Busy links get cheaper on the next
+// pass, unused ones decay. Keep the old route if a local search hits its cap.
+function reinforceRoutes(towns,layout,tiles,plan){
+ const key=(a,b)=>Math.min(a,b)+'/'+Math.max(a,b)
+ const mass=i=>plan.centres.get(i)?.mass||1
+ const pos=i=>plan.centres.get(i)?.axis||layout[i].axis
+ const links=new Map()
+ function cost(i,j){
+  const id=key(i,j)
+  if(!links.has(id)){
+   const length=pos(i).distanceTo(pos(j))/layout[i].axis.distanceTo(layout[j].axis)
+   const slope=Math.abs(tiles[i][2]-tiles[j][2])
+   links.set(id,length*(1+.13*slope+((plan.spans.has(i)||plan.spans.has(j)) ? .45 : 0)))
+  }
+  return links.get(id)/(1+.95*(1-Math.exp(-(plan.flow.get(id)||0)/12)))
+ }
+ plan.flow=new Map()
+ for(let pass=0;pass<4;pass++){
+  const loads=new Map()
+  for(const src of towns.values()){
+   if(!src.routes.length)continue
+   if(pass){
+    const targets=new Set(src.routes.map(r=>r.to)),dist=new Map([[src.id,0]]),prev=new Map(),open=new Set([src.id])
+    let budget=180
+    while(open.size&&targets.size&&budget-->0){
+     let i
+     for(const v of open)if(i==null||dist.get(v)<dist.get(i))i=v
+     open.delete(i);targets.delete(i)
+     const span=plan.spans.get(i)
+     for(const {i:j} of layout[i].near){
+      const next=plan.spans.get(j)
+      if(span&&span.from!==j&&span.to!==j||next&&next.from!==i&&next.to!==i)continue
+      if(!next&&!habitable(tiles[j][0]))continue
+      const total=dist.get(i)+cost(i,j)
+      if(total>=(dist.get(j)??Infinity))continue
+      dist.set(j,total);prev.set(j,i);open.add(j)
+     }
+    }
+    for(const route of src.routes)if(!targets.has(route.to)){
+     const path=[]
+     for(let v=route.to;v!=null;v=prev.get(v))path.unshift(v)
+     route.path=path;route.days=Math.ceil((path.length-1)/3)
+    }
+   }
+   for(const {path,to} of src.routes)for(let k=1;k<path.length;k++){
+    const id=key(path[k-1],path[k])
+    loads.set(id,(loads.get(id)||0)+Math.sqrt(mass(src.id)*mass(to)))
+   }
+  }
+  for(const [id,v] of plan.flow)plan.flow.set(id,v*.38)
+  for(const [id,v] of loads)plan.flow.set(id,(plan.flow.get(id)||0)+v*.62)
+ }
+}
+
+// Each patch owns only its local piece. Neighbours share a computed crossing.
 function caravanRoad(t,prev,next){
  const end=id=>t.along(t.joints.indexOf(id),.5,1).setZ(0)
  const town=t.town

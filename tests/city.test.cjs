@@ -381,6 +381,75 @@ test('Expanded cargo follows the full road through rural bends',()=>{
  tiles.forEach((t,i)=>{
   const path=run('caravanRoad')(t,route.path[i-1],route.path[i+1])
   assert.ok(path.length>20)
-  assert.ok(path.some(p=>p.length()>20))
+  // Measure from the polygon centroid, not the relocated settlement.
+  assert.ok(path.some(p=>p.clone().add(t.ring.anchor).length()>20))
+  for(const [id,p] of [[route.path[i-1],path[0]],[route.path[i+1],path.at(-1)]]){
+   if(id!=null)assert.ok(p.distanceTo(t.along(t.joints.indexOf(id),run("crossingAt")(t.ports.get(id),t.src.i),1))<1e-5)
+  }
  })
+})
+
+test('Resource allocation follows real neighbours and keeps civic doors usable',()=>{
+ const {site,t}=run(`(()=>{
+  world=sample(true,6);world.expanded=true;cells=gridFor(6)
+  world.tiles=cells.map(()=>[PLAIN,0,1])
+  const seat=cells.find(c=>c.near.length===6)
+  world.sites=[{tileId:seat.i,name:"星城",model:"capital",expand:false}]
+  seat.near.forEach(({i},j)=>world.tiles[i]=[[SEA,-1,0],[MOUNTAIN,0,4],[PLAIN,1,1],[FOREST,0,1],[RIVER,0,1],[PLAIN,0,1]][j])
+  clearCivilization()
+  const site=society().byId.get(seat.i)
+  return {site,t:surveyLand(travelWorld(true).tile(seat.i),true)}
+ })()`)
+ assert.equal(site.uses[0],'port')
+ assert.equal(site.uses[1],'mine')
+ assert.equal(site.uses[2],'fort')
+ for(const kind of ['academy','works','mine','port','fort']){
+  const plot=t.town.plots.find(h=>h.industry===kind)
+  assert.ok(plot,kind)
+  assert.ok(t.footing(plot.door.x,plot.door.y).road)
+  assert.ok(!t.town.walls(plot.door.x,plot.door.y))
+ }
+ for(const h of t.town.plots.filter(p=>p.band==='outpost')){
+  if(h.zone===t.places.find(p=>p.kind==='port').name)for(const x of [-h.w,h.w])for(const y of [-h.b,h.b]){
+   const q=h.p(x,y,0),base=t.footing(q.x,q.y)
+   assert.ok(base.road&&Math.abs(base.z-q.z)<.002,h.name)
+  }
+  assert.ok(t.footing(h.front.x,h.front.y).road,h.name)
+  assert.ok(t.town.network.path(h.door,t.town.plazas[0]).length,h.name)
+  for(let k=0;k<=8;k++){
+   const q=h.door.clone().lerp(h.front,k/8)
+   assert.ok(!t.town.walls(q.x,q.y),h.name)
+  }
+ }
+ for(const route of t.town.routes)for(const section of route.sections){
+  const road=section[0].clone().lerp(section[1],.5)
+  for(const {hub,branches,approach} of section.spurs||[]){
+   const path=[road,...approach,hub]
+   const segments=path.slice(1).map((p,i)=>[path[i],p]).concat(branches.map(p=>[hub,p]))
+   for(const [start,end] of segments){
+   for(let k=0;k<=20;k++){
+    const q=start.clone().lerp(end,k/20)
+    assert.ok(!t.town.walls(q.x,q.y),'blocked courtyard path')
+    assert.ok(t.footing(q.x,q.y).road,'unconnected courtyard')
+   }
+  }
+ }
+ }
+ const pier=t.places.find(p=>p.kind==='pier').point
+ assert.ok(pier.distanceTo(t.places.find(p=>p.kind==='port').point)<.7)
+ assert.ok(t.footing(pier.x,pier.y).road)
+})
+test('Iron production requires fuel and ore and prosperity survives saving',()=>{
+ const sim=Seasons.create(Realm.decode(),3)
+ const sites=new Map([[0,{model:'town',uses:{0:'works'}}]])
+ sim.league=run('tradeLeague')(sim,sites,[{near:[]}],[[0]],{spans:new Map()})
+ const data=sim.league.towns.get(0).data
+ Object.assign(data.stock,{iron:0,ore:0,wood:10,wheat:20})
+ sim.league.dawn(1)
+ assert.equal(data.stock.iron,0)
+ data.stock.ore=4
+ sim.league.dawn(2)
+ assert.equal(data.stock.iron,2)
+ assert.equal(data.stock.ore,1)
+ assert.equal(JSON.parse(JSON.stringify(data)).prosperity,2)
 })
