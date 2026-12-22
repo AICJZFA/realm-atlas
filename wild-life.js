@@ -84,7 +84,7 @@ function wildLife(group,model,sim,point,person,hero){
    }
   }
   hunter=habitat?animal(true,3):null
-  if(hunter)hunter.hp=75
+  if(hunter){hunter.hp=75;hunter.root.scale.setScalar(.64)}
   pickups=(land.resources||[]).map(node=>{
    const obj=model(group,(s,b)=>{
     if(node.id==='wood'){
@@ -178,9 +178,20 @@ function wildLife(group,model,sim,point,person,hero){
     locate(hunter.root,x+hunter.x,y+hunter.y)
     face(hunter,dx,dy)
     hunter.root.rotation.x=-.11*Math.sin(time*5)
-    if(d*parcelRadiusM>1.95)move(hunter,dx,dy,Math.min(.115,8/parcelRadiusM,(d-1.95/parcelRadiusM)/(dt||1)))
-    else hunter.legs.forEach(leg=>leg.rotation.x=0)
-    hero.engage(hunter,patch.id,d*parcelRadiusM,dt)
+    // Use actual projected metres, including the local frame's distortion.
+    const player=patch.frame.toWorld(q.x,q.y)
+    const distance=Math.hypot(player.x-hunter.root.position.x,player.y-hunter.root.position.y)*metresPerUnit
+    if(distance>2.21)move(hunter,dx,dy,Math.min(8*dt,distance-2.2)*d/(distance*(dt||1)))
+    else{
+     if(distance<1.86&&dt){
+      const shift=(1.86-distance)/(distance||1)
+      hunter.x-=dx*shift
+      hunter.y-=distance?dy*shift:1.86/parcelRadiusM
+      locate(hunter.root,x+hunter.x,y+hunter.y)
+     }
+     hunter.legs.forEach(leg=>leg.rotation.x=0)
+    }
+    hero.engage(hunter,patch.id,distance,dt)
    }else if(chase){
     const dx=target.x-hunter.x,dy=target.y-hunter.y
     move(hunter,dx,dy,.057)

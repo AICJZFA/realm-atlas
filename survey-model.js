@@ -252,8 +252,8 @@ function surveyScene(src,civil){
   for(let i=0;i<4;i++)b(-.037,-.082,.09,.044,-.069+.032*i,.029,'#996040')
   b(-.066,-.043,.047,.112,-.003,.049,'#bf8050')
  })
- const sleeve=group(wrist,0,-.056,-.024)
- sleeve.rotation.x=1.03
+ const sleeve=group(viewRig)
+ const axisZ=V(0,0,1),armLine=V()
  model(sleeve,s=>{
   s(0,0,.126,.111,-.59,.34,coat,9,.86)
   s(0,0,.11,.103,-.29,.255,'#693e2a',8,.76)
@@ -275,6 +275,10 @@ function surveyScene(src,civil){
   const side=Math.min(.60,camera.aspect*.68)
   wrist.position.set(side*(1-attack*1.65-guard*.32)+sway,1+attack*.24,-.70+attack*.36+guard*.41+hit*.12+sway)
   wrist.rotation.set(-.56-attack*.61+guard*.48,-.32+attack*1.45-guard*.85+hit*.31,.13*attack)
+  sleeve.position.copy(wrist.position)
+  armLine.set(side+.17,.46,-1.32).sub(wrist.position)
+  sleeve.scale.z=armLine.length()/.59
+  sleeve.quaternion.setFromUnitVectors(axisZ,armLine.normalize().negate())
   held.visible=hero.r.blade
   castOrb.visible=hero.cast>0
   castOrb.position.set(-.22*(1-hero.cast),1+hero.cast*1.4,-.36+hero.cast*.32)
