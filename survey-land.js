@@ -200,6 +200,22 @@ function surveyLand(src,civil){
  // A lone city gate ends in a trail on the neighboring unoccupied tile.
  // Ease the approach down to its natural terrain rather than ending in air.
  if(stream&&civil&&!built)for(const [n,port] of ports||[]){
+  if(port.freight&&!span){
+   const edge=joints.indexOf(n)
+   const level=(port.surface-streetZ)/unit*scale
+   const verge=(r,s)=>{
+    const v=along(edge,.5,1),p=v.clone().multiplyScalar(r)
+    const d=along(edge,.5+s*port.width,1).sub(v)
+    p.addScaledVector(d,.44+.56*r)
+    const h=base(p.x,p.y).z+.006
+    return p.setZ(h+(level-h)*smooth((r-.64)/.36))
+   }
+   for(let k=0;k<32;k++){
+    const a=verge(k/32,-1),b=verge(k/32,1),c=verge((k+1)/32,1),d=verge((k+1)/32,-1)
+    props.quad(a,b,c,d,'#c3a06b');roads.put(a,b,c,'road');roads.put(a,c,d,'road')
+   }
+   continue
+  }
   if(port.trail!==i)continue
   const j=joints.indexOf(n),z=(port.surface-streetZ)/unit*scale
   const trail=(r,side)=>{

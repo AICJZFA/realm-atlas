@@ -3,6 +3,10 @@ const cv=$('#overlay'),ctx=cv.getContext('2d'),ink='#4e4b42',paper='#dad4bb'
 const tabs=['地图','地形','国家','阵营','文明地块'],dialog=$('dialog'),form=$('form')
 let angle=-22,tilt=25,mag=1,cw,ch,r,drag=null,placing='',brush=1,erase=false
 let paintStyle='',lastPaint=-1,op=0,placeLevel=1,hoverId=-1,turning=false
+let inspected=-1
+const card=document.createElement('section')
+card.id='parcel';card.hidden=true;document.body.append(card)
+function dismissParcel(){card.hidden=true;inspected=-1}
 let surface='globe',flat=false,adjustId=-1
 const plane={x:0,y:0,pitch:0,yaw:0,zoom:1,focusZ:0}
 function resetPlane(){
@@ -82,15 +86,15 @@ function hover(index){
  result.textContent=form.summary;result.hidden=form.count===1&&form.summary===terrains[type]
  if(selecting()&&adjustId>=0&&$('#detail h2').textContent!==terrains[type])$('#detail h2').textContent=terrains[type]
  const b=biomeFor(index)
- if(selecting()&&adjustId>=0&&!b.manual)$('#biomeStyle').options[0].textContent='自动适配 · '+b.name
+ if(selecting()&&adjustId>=0&&!b.manual&&$('#biomeStyle'))$('#biomeStyle').options[0].textContent='自动适配 · '+b.name
  info.textContent='#'+(index+1)+' · '+(activeGrid()[index].corners.length===5?'五':'六')+'边形 · '+terrains[type]+' / '+b.name+(b.manual?'（固定）':'')+' · '+b.latitude.toFixed(1)+'°'+(cells[index].axis.y<0?'S':'N')+' · '+altitude(h)+' · '+(world.countries[k]?.name||'无归属')
 }
 function highlight(){
- if(!tab||turning)return
- const pulling=selecting()
- const center=pulling&&adjustId>=0?adjustId:hoverId
+ if(inspected<0&&(!tab||turning))return
+ const pulling=selecting()&&inspected<0
+ const center=inspected>=0?inspected:pulling&&adjustId>=0?adjustId:hoverId
  if(center<0)return
- let ids=areaOf(center,tab===CIV||tab===3||tab===1&&op>=3?1:brush)
+ let ids=areaOf(center,inspected>=0||tab===CIV||tab===3||tab===1&&op>=3?1:brush)
  ctx.save();ctx.lineJoin='round'
  for(let i of ids){
   let c=flat?flatLayout(cells)[i]:cells[i],h=globe.radius(i)
@@ -211,6 +215,7 @@ function status(t){$('#status').textContent=t}
 function fmt(p){return Math.abs(p.lat).toFixed(2)+(p.lat>=0?' N':' S')+' // '+Math.abs(p.lon).toFixed(2)+(p.lon>=0?' E':' W')}
 function row(dl,key,value){el('dt',key,dl);return el('dd',value,dl)}
 function show(){
+ dismissParcel()
  const detail=$('#detail'),list=$('#list'),p=current()
  let scroll=list.scrollTop,left=list.scrollLeft;detail.replaceChildren();list.replaceChildren()
  $('#title').textContent=world.name
@@ -268,18 +273,18 @@ function show(){
  if(tab===2)brushSize(detail)
  }
  let buttons=el('div','');buttons.className='actions'
- if(tab!==1)buttons.append(action('编辑'+(tab?tabs[tab]:'资料'),()=>tab?edit(false):editCell(p.tileId,sel[0]),true))
+ if(tab!==1)buttons.append(action('编辑'+(tab?tabs[tab]:'地块'),()=>tab?edit(false):editCell(p.tileId,sel[0]),true))
  if(!tab)buttons.prepend(action('地块详图',()=>survey.open(p.tileId),true))
  if(!tab)buttons.append(action('聚焦地块',()=>{
    if(flat)plane.zoom=Math.max(4.3,plane.zoom);else mag=Math.max(mag,3.7)
    focusPoint(p)
-  }),action('文明地块',()=>enterCivilization(p.tileId)),action(placing==='move'?'取消迁移':'迁移资料',()=>{placing=placing==='move'?'':'move';show()}))
+  }),action(placing==='move'?'取消迁移':'迁移资料',()=>{placing=placing==='move'?'':'move';show()}))
  if(tab)buttons.append(action('返回总览',()=>switchTo(0)))
  }else{
  el('h2','暂无'+(tab?tabs[tab]:'地点'))
  detail.append(action(tab?'＋ 新增':'标注地块',tab?()=>edit(true):addSite,true))
  }
- let hint=placing?'点击目标地块，编辑资料并选择建筑模型。':['点击空地进入详图，或按住 Alt 点击任意地块。',['选择模块后点击或拖动放置，海洋会清除领土。','每次操作升高一层，海洋升为平原。','每次操作降低一层，降至海平面会清除领土。','点击地块复制其模块和高度。','点选地块可单独更换样式。上下拖动调海拔，海面上拉生成平原。','点击地块后，可直接修改地形和样式。选择自动适配可恢复区域变化。'][op],'在陆地上绘制国家边界。','点击一个国家，为该国设置阵营。',civBrush?'点击陆地放置'+structures[civBrush]+'，选择单块编辑可切换为查看。':'同国相邻城区合并，城墙沿外缘生成。道路跨河自动架桥。三级及以上可发展周边。'][tab]
+ let hint=placing?'点击目标地块，编辑资料并选择建筑模型。':['单击看属性，右键编辑，双击进入地块。',['选择模块后拖动放置，海洋会清除领土。','每次操作升高一层，海洋升为平原。','每次操作降低一层，降至海平面会清除领土。','拖过地块复制其模块和高度。','点选地块可单独更换样式。上下拖动调海拔，海面上拉生成平原。','右键编辑地块。选择自动适配可恢复区域变化。'][op],'在陆地上绘制国家边界。','拖过国家，为该国设置阵营。',civBrush?'拖过陆地放置'+structures[civBrush]+'，选择单块编辑可切换为查看。':'同国相邻城区合并，城墙沿外缘生成。道路跨河自动架桥。三级及以上可发展周边。'][tab]
  if(tab===1&&op===0)hint=terrainKinds[sel[1]][4]+(paintStyle?'　固定样式会保留。选回自动适配后重新涂刷即可解除。':'　样式随纬度、海拔和周边地形自动变化。')
  if(turning)hint=flat?'拖动地图，右键调整角度，点击“继续编辑”完成。':'拖动星球旋转，点击“继续编辑”或选择模块结束旋转。'
  if(tab)detail.append(action(turning?'继续编辑':flat?'平移地图':'旋转星球',()=>{turning=!turning;show()},turning))
@@ -441,27 +446,76 @@ function controls(remove){
  box.append(action('取消',()=>dialog.close()))
  let b=el('button','保存',box);b.type='submit';b.className='primary'
 }
-function editCell(tileId,index=-1){
+function inspectParcel(i){
+ if(!world.tiles[i])return
+ if(selecting()&&adjustId!==i){adjustId=i;show()}
+ inspected=i;card.hidden=false;card.replaceChildren()
+ const [type,k,h]=world.tiles[i],p=society().byId.get(i),c=world.countries[k]
+ const head=el('div','',card)
+ head.append(action('×',()=>{dismissParcel();draw(false)}))
+ el('small','地块 #'+(i+1)+'　/　'+fmt(geo(cells[i].axis)),head)
+ el('h2',p?.name||landform(i).name,card)
+ const dl=el('dl','',card)
+ row(dl,'地形',terrains[type]+' · '+biomeFor(i).name)
+ row(dl,'海拔',altitude(h))
+ row(dl,'文明',rankOf(p)?structures[p.model]+' · '+rankLabel(rankOf(p)):'无聚落')
+ row(dl,'归属',(c?.name||'无归属')+' · '+(world.groups[c?.group]?.name||'中立'))
+ if(p){row(dl,'环境',(p.weather||'未知')+' · 威胁 '+p.level);if(p.population!=null)row(dl,'人口',p.population);if(p.note)el('p',p.note,card)}
+ const buttons=el('div','',card);buttons.className='actions'
+ buttons.append(action('编辑地块',()=>editCell(i),true),action('进入地块',()=>{dismissParcel();survey.open(i)}))
+ draw(false)
+}
+function editCell(tileId,index=world.sites.findIndex(p=>p.tileId===tileId),markNew=false){
+ dismissParcel();spin.pause()
+
  const p=world.sites[index]||society().byId.get(tileId)||{},old=snapshot()
  const [material,owner,height]=world.tiles[tileId]
  let model=p.model||'none'
  const where=geo(cells[tileId].axis)
- modal((index<0?'标注':'编辑')+'地块　#'+(tileId+1),()=>{
+ modal('编辑地块　#'+(tileId+1),()=>{
+  const t=+terrain.value,k=t===SEA?-1:+country.value
+  world.tiles[tileId]=[t,k,t===SEA?0:+meters.value/100]
+  if(style.value)world.tiles[tileId].push(style.value)
+  if(k>=0)world.countries[k].group=+group.value
+  if(t===SEA)model='none'
   const info={tileId,model,name:name.value.trim()||'地块 '+(tileId+1),
    type:category.value.trim()|| (model==='none'?'地点':structures[model]),
    weather:weather.value.trim(),level:+level.value,note:notes.value.trim()}
   if(pop.value!=='')info.population=Number(pop.value)
   if(model!=='none'){
-   info.civLevel=model===p.model?rankOf(p):grade[model]
-   info.expand=model===p.model?p.expand!==false:true
+   info.civLevel=+rank.value
+   info.expand=expand.value==='yes'
+   info.layout=layout.value
+   if(storeys.value)info.storeys=+storeys.value
    setVacant(tileId,false)
   }
-  sel[0]=index<0?world.sites.length:index
-  world.sites[sel[0]]=info
-  setPanels(true);changed(old)
+  if(rankOf(p)&&model==='none')setVacant(tileId,true)
+  const annotated=markNew||name.value.trim()||notes.value.trim()||category.value.trim()||pop.value!==''||weather.value!=='晴'||+level.value!==1
+  const derived=p.auto&&model===p.model&&+rank.value===rankOf(p)&&!storeys.value&&layout.value==='auto'&&expand.value==='no'&&name.value===p.name&&category.value===p.type&&weather.value===p.weather&&+level.value===p.level&&!notes.value&&!pop.value&&k===owner
+  if(!derived&&(index>=0||model!=='none'||annotated)){
+   sel[0]=index<0?world.sites.length:index
+   world.sites[sel[0]]=info
+  }
+  adjustId=tileId;clearCivilization();changed(old);inspectParcel(tileId)
  })
- form.className='cellEditor'
+ form.className='cellEditor unified'
  el('small',terrains[material]+' / '+biomeFor(tileId).name+'　·　'+altitude(height)+'　　 '+fmt(where),form)
+ const choose=(title,entries,value)=>{
+  const input=field(title,'','select')
+  for(const [id,text] of entries)input.add(new Option(text,id))
+  input.value=value
+  return input
+ }
+ const terrain=choose('自然地形',terrains.map((v,i)=>[i,v]),material)
+ const style=field('区域样式','','select');style.required=false
+ fillStyles(style,material,world.tiles[tileId][3])
+ const meters=field('海拔（米）',Math.round(height*100),'number',100*maxLevel);meters.min=0;meters.step=10
+ const country=choose('所属国家',[[-1,'无归属'],...world.countries.map((c,k)=>[k,c.name])],owner)
+ const group=choose('国家阵营（全境）',[[-1,'中立'],...world.groups.map((c,k)=>[k,c.name])],world.countries[owner]?.group??-1)
+ const rank=choose('文明等级',[1,2,3,4,5].map(n=>[n,rankLabel(n)]),rankOf(p)||1)
+ const layout=choose('城市规划',[['auto','按当地条件'],['grid','街坊路网'],['ribbon','沿街长镇'],...(world.expanded||world.frequency===40?[]:[['ring','环城放射']])],p.layout==='ring'&&(world.expanded||world.frequency===40)?'auto':p.layout||'auto')
+ const storeys=field('主楼层数',p.storeys??'','number',128);storeys.min=1;storeys.step=1;storeys.required=false;storeys.placeholder='按建筑等级生成'
+ const expand=choose('周围聚落',[['yes','自动发展'],['no','独立地块']],p.expand===false?'no':'yes')
  let name=field('名称',p.name||'','text',Math.max(24,p.name?.length||0))
  name.required=false;name.placeholder='地块 '+(tileId+1)
  const choices=el('div','',form);choices.className='structures'
@@ -470,12 +524,27 @@ function editCell(tileId,index=-1){
  for(const [key,label] of Object.entries(structures)){
   const b=action(label,()=>{
    if(category.value===structures[model]||category.value==='地点')category.value=''
-   model=key;category.placeholder=model==='none'?'地点':label
+   model=key;rank.value=grade[key]||1;sync();category.placeholder=model==='none'?'地点':label
    for(const child of choices.children)child.setAttribute('aria-pressed',child===b)
   })
   b.setAttribute('aria-pressed',key===model);b.prepend(structureIcon(key));choices.append(b)
  }
- el('small','文明等级、国家及阵营可在「地形 → 文明地块」中修改。',form)
+ function sync(){
+  const sea=+terrain.value===SEA
+  country.disabled=meters.disabled=sea
+  group.disabled=sea||+country.value<0
+  for(const b of choices.children)b.disabled=sea
+  rank.disabled=expand.disabled=layout.disabled=storeys.disabled=sea||model==='none'
+ }
+ country.onchange=()=>{group.value=world.countries[+country.value]?.group??-1;sync()}
+ terrain.onchange=()=>{
+  const t=+terrain.value
+  fillStyles(style,t,t===material?world.tiles[tileId][3]:null)
+  meters.value=Math.round((t===material?height:defaultLevels[t])*100)
+  sync()
+ }
+ sync()
+ el('small','海洋会清除归属和建筑。平原、森林、沙漠支持步行城镇。阵营变更影响整个国家。',form)
  const pop=field('人口',p.population??'','number',9007199254740991)
  pop.min=0;pop.step=1;pop.required=false;pop.placeholder='未统计'
  const weather=field('环境',p.weather??'晴','text',Math.max(24,p.weather?.length||0));weather.required=false
@@ -499,9 +568,8 @@ function selectCell(i){
   placing='move';status('此地块已有资料，请选择空白地块或取消迁移。');return
  }
  if(move){editCell(i,sel[0]);return}
- if(index<0&&!add){survey.open(i);return}
- if(index<0||add){editCell(i,index);return}
- sel[0]=index;setPanels(true);show()
+ if(add){editCell(i,index,true);return}
+ inspectParcel(i)
 }
 function edit(add){
  let arr=data(),id=add?arr.length:sel[tab],p=arr[id]||{},old=snapshot()
@@ -732,7 +800,17 @@ $('#oblique').onclick=()=>{plane.pitch=50;plane.yaw=14;draw()}
 $('#in').onclick=()=>zoomMap(1.3,0,0)
 $('#out').onclick=()=>zoomPlane(1/1.3)
 function stroke(i){
- if(i<0||!current())return
+ if(i<0)return
+ if(tab===CIV){
+  if(civBrush&&!drag.visited.has(i)&&world.tiles[i][0]!==SEA){
+   drag.visited.add(i)
+   const p=pinSettlement(i,civBrush)
+   if(p.type===structures[p.model]||p.type==='地点')p.type=structures[civBrush]
+   p.model=civBrush;p.civLevel=grade[civBrush];globe.invalidate()
+  }
+  return
+ }
+ if(!current())return
  const [type,k,level]=world.tiles[i]
  if(tab===1&&op===3){
   lastPaint=i;sel[1]=type;paintStyle=world.tiles[i][3]||'';placeLevel=level;op=0;drag.paint=false;show();return
@@ -786,16 +864,11 @@ cv.onpointerdown=e=>{
  }
  drag.orbit=e.button===2
  if(!flat&&drag.wasSpinning){drag.paint=false;return}
- if(tab===CIV&&drag.paint){drag.paint=false;civicPick(globe.pick(x,y)?.i??-1);return}
- if(drag.paint&&selecting()){
-  const hit=globe.pick(x,y)
-  drag.paint=false
-  if(!hit){adjustId=-1;show();return}
-  adjustId=hit.i
-  if(op===4)drag.lift={id:adjustId,base:world.tiles[adjustId].slice(),y}
-  show();return
+ drag.tile=globe.pick(x,y)?.i
+ if(tab===CIV&&!civBrush||tab===1&&op===5)drag.paint=false
+ if(drag.paint&&tab===1&&op===4&&drag.tile!=null){
+  drag.lift={id:drag.tile,base:world.tiles[drag.tile].slice(),y}
  }
- if(drag.paint){paintAt(x,y);flushStroke()}else hover(-1)
 }
 cv.onpointermove=e=>{
  let [x,y]=pos(e)
@@ -814,6 +887,7 @@ cv.onpointermove=e=>{
  if(drag.id!==e.pointerId)return
  let dx=x-drag.x,dy=y-drag.y
  if(!drag.moved&&Math.hypot(dx,dy)<3)return
+ if(!drag.moved){dismissParcel();if(drag.lift)adjustId=drag.tile;if(drag.paint&&!drag.lift&&drag.tile!=null)stroke(drag.tile)}
  drag.moved=true
  if(drag.lift){
   const a=drag.lift
@@ -833,7 +907,9 @@ cv.onpointermove=e=>{
 }
 cv.onpointerleave=()=>{if(!drag&&hoverId!==-1){hover(-1);draw(false)}}
 cv.ondblclick=e=>{
- if(document.body.classList.contains('phone')||tab||placing||dialog.open||$('#survey').open)return
+ if(document.body.classList.contains('phone'))return
+ if(placing||dialog.open||$('#survey').open||e.button!==0)return
+ dismissParcel()
  const id=globe.pick(...pos(e))?.i
  if(id!==undefined)survey.open(id)
 }
@@ -841,13 +917,13 @@ cv.onpointerup=e=>{
  if(!drag||drag.id!==e.pointerId)return
  let d=drag;drag=null
  spin.release(d,e)
- if(d.paint||d.lift){changed(d.old,true);return}
- if(d.moved||e.button!==0||d.wasSpinning)return
+ if(d.moved){if(d.paint||d.lift)changed(d.old,true);return}
+ if(e.button===2){if(d.tile!=null)editCell(d.tile);return}
+ if(e.button!==0)return
  if(window.phoneUI?.pick(globe.pick(...pos(e))?.i))return
- if(tab)return
  let [x,y]=pos(e),hit=globe.pick(x,y)
  const point=!hit&&!flat&&!layers[1]?unproject(x,y):null
- if(hit||point)selectCell(hit?.i??at(point))
+ if(hit||point){card.style.right=e.clientX>innerWidth*.59?'auto':'4vw';card.style.left=e.clientX>innerWidth*.59?'4vw':'auto';selectCell(hit?.i??at(point))}
 }
 cv.onlostpointercapture=e=>{if(drag?.id===e.pointerId){let d=drag;drag=null;if(d.paint||d.lift)changed(d.old,true)}}
 // Browsing and selecting a single tile allow travel. A live brush or

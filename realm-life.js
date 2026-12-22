@@ -13,6 +13,7 @@ function realmLife(scene,map,model,hardware){
  const story=journeys.get(world)
  const sim=Seasons.create(story,world.terrainSeed),farms=farmViews(scene,map,model)
  sim.league=tradeLeague(sim,society().byId,cells,world.tiles,map.current.source.plan)
+ const freight=freightView(scene,map,model,sim)
  let player,saveTimer=0,day=-1
  const clock=$('#journeyClock')
  function persist(){
@@ -162,6 +163,7 @@ function realmLife(scene,map,model,hardware){
    if(saveTimer>20){persist();saveTimer=0}
   }
   const date=sim.calendar()
+  freight.update()
   const light=api.daylight
   $('#survey').style.setProperty('--night',Math.max(0,(1-light)*.71))
   if(clock.textContent!==date.title)clock.textContent=date.title
@@ -184,8 +186,9 @@ function realmLife(scene,map,model,hardware){
    n.activity=action.label+' · '+action.location
    n.house=action.house
    if(action.door)action.door.occupiedDoor=true
-   n.actor.visible=!n.house||!n.house.level
-   n.pos.copy(point(action.pos));n.face(action.angle)
+   n.floor=action.floor
+   n.actor.visible=!n.house||n.house.level===action.floor||Math.abs(n.house.level* .022-action.pos.z)<.0219
+   n.pos.copy(point(action.pos));n.pos.z+=action.pos.z*walkScale;n.face(action.angle)
    n.animate(action.walk,elapsed)
    if(hardware)modelLibrary.character(n.actor,'citizen',.088,action.walk,elapsed)
   }
@@ -195,14 +198,17 @@ function realmLife(scene,map,model,hardware){
   if(inside!==entered){inside=entered;api.roomChanged(inside)}
   let best=Infinity
   for(const n of items){
-   if(n.kind==='npc'&&(inside!==n.house||inside?.level))continue
+   if(n.kind==='npc'&&(inside!==n.house||inside&&inside.level!==n.floor))continue
    if(n.kind==='house'&&inside&&(n!==inside||inside.level))continue
    const l=n.kind==='npc'?null:n.coords(q.x,q.y)
    const d=n.kind==='npc'?Math.hypot(p.x-n.pos.x,p.y-n.pos.y)/walkScale:Math.hypot(l.x,l.y-n.b)
-   if(d<Math.min(best,n.entrance?.reach??.046)&&(!l||Math.abs(l.x)<.032)){best=d;near=n}
+   const range=modelLibrary.rules(l?'door':'citizen')?.reach/parcelRadiusM||n.entrance?.reach||.046
+   if(d<Math.min(best,range*(modelLibrary.rules('hero')?.reach||1))&&(!l||Math.abs(l.x)<.032)){best=d;near=n}
   }
   if(inside){
-   const f=Realm.target(inside,inside.coords(q.x,q.y))
+   const local=inside.coords(q.x,q.y)
+   const zone=modelLibrary.zone(inside,local,'交互')
+   const f=zone?{object:zone.label||zone.action,binding:zone}:Realm.target(inside,local)
    if(f&&!(near?.kind==='npc'&&best<.012&&f.action==='talk'))near=f.action==='talk'?host:f
   }
   if(!inside&&!near&&sim.s.farms[patch.id]){
@@ -212,7 +218,8 @@ function realmLife(scene,map,model,hardware){
   if(hardware&&host)modelLibrary.character(host.actor,'citizen',.088,false,elapsed)
   if(lid)lid(active==='chest',dt)
   prompt.hidden=!!active||!near
-  if(!prompt.hidden)prompt.textContent=near.object?'E　使用 · '+near.object:near.inDoorway&&near.open?'请先走过门槛':'E　'+(near.kind==='npc'?'交谈 · ':near.open?'关门 · ':'开门 · ')+near.name
+  const cfg=binding(near)
+  if(!prompt.hidden)prompt.textContent=cfg?'E　'+(cfg.label||cfg.action):near.object?'E　使用 · '+near.object:near.inDoorway&&near.open?'请先走过门槛':'E　'+(near.kind==='npc'?'交谈 · ':near.open?'关门 · ':'开门 · ')+near.name
  }
  function draw(cam,wide,z){
   labels.hidden=!!inside||(patch.terrain.places?z<.58:wide<.72)||!!active
@@ -256,13 +263,46 @@ function realmLife(scene,map,model,hardware){
    if(!hide){used.push({x,y});n.label.style.left=x+'px';n.label.style.top=y+'px'}
   }
  }
- const api={tick,draw,close,bag:()=>journal(),interact(n=near){if(n&&!(n.open&&n.inDoorway))n.action==='farm'?journal('田园'):n.object?inspect(n.action):n.kind==='npc'?talk(n):toggle(n)},
+ function binding(n){
+  if(!n)return
+  const rule=n.binding||modelLibrary.rules(n.kind==='house'?'door':n.kind==='npc'?'citizen':'')
+  if(rule?.action&&rule.action!=='默认')return rule
+ }
+ function useDefault(n){
+  if(n.action==='farm')journal('田园')
+  else if(n.object)inspect(n.action)
+  else if(n.kind==='npc')talk(n)
+  else toggle(n)
+ }
+ function interact(n=near){
+  if(!n||n.open&&n.inDoorway)return
+  const cfg=binding(n)
+  if(!cfg)return useDefault(n)
+  const action=cfg.action
+  if(action==='查看'){
+   active='inspect';panel.hidden=false;panel.replaceChildren()
+   text('strong',cfg.label||'查看');text('p',n.name||inside?.name||'')
+  }else if(action==='制作'||action==='行囊')journal(action)
+  else inspect(action==='炼金'?'alchemy':'bed')
+  if(n.kind)option(n.kind==='npc'?'交谈':n.open?'关门':'开门',()=>{close();useDefault(n);api.resume()})
+  if(action==='查看')option('收起',()=>{close();api.resume()})
+ }
+ const api={tick,draw,close,bag:()=>journal(modelLibrary.rules('hero')?.action==='制作'?'制作':'行囊'),interact,
+  obstructs(x,y,X,Y){
+   const radius=modelLibrary.rules('citizen')?.radius
+   if(!radius)return false
+   return items.some(n=>{
+    if(n.kind!=='npc'||!n.actor.visible||n.house!==inside)return false
+    const d=Math.hypot(X-n.pos.x,Y-n.pos.y)
+    return d<radius/metresPerUnit&&d<Math.hypot(x-n.pos.x,y-n.pos.y)
+   })
+  },
   exert(d){story.energy=Math.max(0,story.energy-d*(sim.s.equipped==='rune'?.32:.68))},
   get rested(){return story.energy>0},
   get inside(){return inside},get talking(){return !!active},get busy(){return !active||active==='chest'},
   get daylight(){return .18+.82*clamp(Math.sin((sim.s.minutes%1440-360)*pi/720)+.21,0,1)},
   get weather(){return sim.calendar().weather},get farm(){return sim.s.farms[patch.id]},
-  dispose(){farms.dispose();window.removeEventListener('pagehide',persist);close();labels.replaceChildren();prompt.hidden=true}}
+  dispose(){freight.dispose();farms.dispose();window.removeEventListener('pagehide',persist);close();labels.replaceChildren();prompt.hidden=true}}
  window.addEventListener('pagehide',persist)
  prompt.onclick=()=>api.use()
  return api

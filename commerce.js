@@ -15,31 +15,8 @@ function tradeLeague(sim,sites,layout,tiles,plan){
   for(const g of goods)data.stock[g]??=g===specialty?23:5+hash32(id+g.charCodeAt(0))%6
   towns.set(id,{id,rank,specialty,name:site.name||'聚落 #'+(id+1),data,routes:[]})
  }
- // Candidate routes use real neighbours. River crossings must follow bridge spans.
- for(const src of towns.values()){
-  const queue=[src.id],prev=new Map([[src.id,null]])
-  const region=id=>sites.get(id)?.sourceId??id
-  let distant=0
-  for(let k=0;k<queue.length&&distant<3;k++){
-   const i=queue[k],span=plan.spans.get(i)
-   for(const {i:j} of layout[i].near){
-    if(prev.has(j))continue
-    const next=plan.spans.get(j)
-    if(span&&span.from!==j&&span.to!==j||next&&next.from!==i&&next.to!==i)continue
-    if(!next&&!habitable(tiles[j][0]))continue
-    prev.set(j,i)
-    queue.push(j)
-    if(!towns.has(j))continue
-    const foreign=region(j)!==region(src.id)
-    if(foreign&&src.routes.some(r=>region(r.to)===region(j)))continue
-    if(!foreign&&src.routes.filter(r=>region(r.to)===region(j)).length>=4)continue
-    const path=[]
-    for(let v=j;v!=null;v=prev.get(v))path.unshift(v)
-    if(foreign)distant++
-    src.routes.push({to:j,path,days:Math.ceil((path.length-1)/3)})
-   }
-  }
- }
+ const paths=plan.freight||freightRoutes(sites,layout,tiles,plan)
+ for(const src of towns.values())src.routes=paths.get(src.id).routes
  function factor(tile,id){
   const t=towns.get(tile)
   return t?clamp(1.35-.037*t.data.stock[id],.62,1.6):1
@@ -57,7 +34,7 @@ function tradeLeague(sim,sites,layout,tiles,plan){
    a.data.stock[id]-=amount
   }
   b.data.fund-=price
-  book.cargo.push({from,to,id,amount,player,price,fee,arrival:day+route.days})
+  book.cargo.push({from,to,id,amount,player,price,fee,depart:player?s.minutes:day*1440,arrival:day+route.days})
   return true
  }
  function transact(tile,id,buy,price){
@@ -124,7 +101,17 @@ function tradeLeague(sim,sites,layout,tiles,plan){
  function resident(key){
   return book.citizens[key]??={hunger:15,energy:90,coins:6,shifts:0}
  }
- return {book,towns,send,dawn,factor,transact,resident}
+ function position(c){
+  const route=towns.get(c.from)?.routes.find(r=>r.to===c.to)
+  if(!route)return null
+  const depart=c.depart??(c.arrival-route.days)*1440
+  const fraction=clamp((s.minutes-depart)/Math.max(1,c.arrival*1440-depart),0,.999999)
+  const distance=fraction*(route.path.length-1),k=Math.round(distance)
+  const {path}=route
+  return {tile:path[k],prev:path[k-1],next:path[k+1],fraction,
+   part:k===0?distance*2:k===path.length-1?(distance-k+.5)*2:distance-k+.5}
+ }
+ return {book,towns,send,position,dawn,factor,transact,resident}
 }
 
 function marketPage(sim,tile,text,act){
@@ -148,7 +135,7 @@ function marketPage(sim,tile,text,act){
  }
  text('small','在途商队 · '+league.book.cargo.length)
  for(const c of league.book.cargo.filter(c=>c.player||[c.from,c.to].includes(tile)).slice(0,12))
-  text('div',(c.player?'◆ ':'')+'#'+(c.from+1)+' → #'+(c.to+1)+'　'+Seasons.names[c.id]+' × '+c.amount+'　余 '+(c.arrival-sim.calendar().day)+' 天')
+  text('div',(c.player?'◆ ':'')+'#'+(c.from+1)+' → #'+(c.to+1)+'　'+Seasons.names[c.id]+' × '+c.amount+'　途经 #'+((league.position(c)?.tile??c.from)+1)+'　余 '+(c.arrival-sim.calendar().day)+' 天')
  for(const msg of league.book.log.slice(0,5))text('small',msg)
 }
 
@@ -174,17 +161,28 @@ function routine(n,town,sim){
  const time=sim.s.minutes%1440,i=plan.findIndex(x=>x[0]>time)
  const [from,a,label]=plan[i-1],[to,b]=plan[i]
  const key=[day,i,stay,food].join('/')
- const stop=h=>{
-  if(h.p)return h.p(.007*(n.id%3-1),.002+.006*(Math.floor(n.id/3)%3),0).setZ(0)
-  return h.clone().setZ(0).add(V(.009*(n.id%3-1),.008*(Math.floor(n.id/3)%3-1),0))
+ // Actor paths carry relative Z. A citizen never changes the player's active floor.
+ function indoors(h){
+  if(!h.p)return [h.clone().setZ(0).add(V(.009*(n.id%3-1),.008*(Math.floor(n.id/3)%3-1),0))]
+  const level=h.floors>1&&h!==market?1+n.id%(h.floors-1):0
+  const at=(x,y,k)=>h.p(x*h.w,y*h.b,0).setZ(k*(h.loft?.top||0))
+  const route=[at(0,1,0),at(0,.73,0)]
+  for(let k=0;k<level;k++){
+   const sign=k%2?-1:1
+   route.push(at(sign*.69,.73,k),at(sign*.69,.56,k),at(sign*.69,-.34,k+1),
+    at(sign*.69,-.45,k+1),at(sign*.41,-.45,k+1),at(sign*.41,.73,k+1),at(0,.73,k+1))
+  }
+  route.push(at(.115*(n.id%3-1),.15+.17*(Math.floor(n.id/3)%3),level))
+  return route
  }
  if(n.trip?.key!==key){
-  const path=a===b?[stop(a)]:town.network.path(a.door||stop(a),b.door||stop(b))
+  const first=indoors(a),last=indoors(b)
+  const path=a===b?[first.at(-1)]:town.network.path(a.door||first[0],b.door||last[0])
   if(a!==b&&path.length){
-   if(a.p)path.unshift(stop(a),a.p(0,a.b,0).setZ(0))
-   if(b.p)path.push(b.p(0,b.b,0).setZ(0),stop(b))
+   if(a.p)path.unshift(...first.reverse())
+   if(b.p)path.push(...last)
   }
-  if(!path.length)path.push(stop(a))
+  if(!path.length)path.push(first.at(-1))
   let length=0
   const distances=path.map((v,j)=>length+=j?path[j-1].distanceTo(v):0)
   n.trip={key,path,distances,length}
@@ -196,7 +194,121 @@ function routine(n,town,sim){
  for(const h of [a,b])if(h.coords){
   const q=h.coords(pos.x,pos.y)
   if(Math.abs(q.x)<h.w&&Math.abs(q.y)<h.b)house=h
-  if(Math.abs(q.x)<.014&&Math.abs(q.y-h.b)<.028)door=h
+  if(pos.z<.001&&Math.abs(q.x)<.014&&Math.abs(q.y-h.b)<.028)door=h
  }
- return {label,home,work,house,door,pos,walk:length>0,angle:Math.atan2(v.x-w.x,w.y-v.y),location:house?.name||(length?'街道':n.job==='巡城卫士'?'城门':'广场')}
+ const floor=house?.loft?Math.round(pos.z/house.loft.top):0
+ return {label,home,work,house,floor,door,pos,walk:length>0,angle:Math.atan2(v.x-w.x,w.y-v.y),location:house?house.name+' · '+(floor+1)+' 层':(length?'街道':n.job==='巡城卫士'?'城门':'广场')}
+}
+
+function freightRoutes(sites,layout,tiles,plan){
+ const towns=new Map()
+ for(const [id,p] of sites)if(rankOf(p)&&habitable(tiles[id][0]))towns.set(id,{id,routes:[]})
+ // Candidate routes use real neighbours. River crossings must follow bridge spans.
+ for(const src of towns.values()){
+  const queue=[src.id],prev=new Map([[src.id,null]])
+  const region=id=>sites.get(id)?.sourceId??id
+  let distant=0
+  for(let k=0;k<queue.length&&distant<3;k++){
+   const i=queue[k],span=plan.spans.get(i)
+   for(const {i:j} of layout[i].near){
+    if(prev.has(j))continue
+    const next=plan.spans.get(j)
+    if(span&&span.from!==j&&span.to!==j||next&&next.from!==i&&next.to!==i)continue
+    if(!next&&!habitable(tiles[j][0]))continue
+    prev.set(j,i)
+    queue.push(j)
+    if(!towns.has(j))continue
+    const foreign=region(j)!==region(src.id)
+    if(foreign&&src.routes.some(r=>region(r.to)===region(j)))continue
+    if(!foreign&&src.routes.filter(r=>region(r.to)===region(j)).length>=4)continue
+    const path=[]
+    for(let v=j;v!=null;v=prev.get(v))path.unshift(v)
+    if(foreign)distant++
+    src.routes.push({to:j,path,days:Math.ceil((path.length-1)/3)})
+   }
+  }
+ }
+ return towns
+}
+
+// Each patch owns only its local piece. Both sides end on the same midpoint.
+function caravanRoad(t,prev,next){
+ const end=id=>t.along(t.joints.indexOf(id),.5,1).setZ(0)
+ const town=t.town
+ if(!town&&t.src.scale>1){
+  if(t.span)return (prev===t.span.from?[...t.routes[0]]:[...t.routes[0]].reverse()).map(v=>v.clone().setZ(0))
+  const arm=id=>t.routes.find(line=>line.neighbor===id)||[]
+  return [...arm(prev)].reverse().concat(V(),arm(next)).map(v=>v.clone().setZ(0))
+ }
+ if(!town)return t.span?[end(prev),end(next)]:[end(prev),V(),end(next)]
+ const market=town.plazas[0]||town.plots[0].front
+ const gate=id=>town.network.exits.get(id)
+ const a=prev==null?market:gate(prev),b=next==null?market:gate(next)
+ return a&&b?town.network.path(a,b):[]
+}
+function freightView(scene,map,model,sim){
+ const carts=new Map()
+ function create(c){
+  const root=new T.Group(),wheels=[],legs=[]
+  scene.add(root)
+  model(root,(post,box)=>{
+   box(0,-.053,.081,.118,.022,.014,'#653d24')
+   box(0,-.053,.079,.108,.036,.048,c.player?'#1f7881':'#953d26')
+   box(0,-.053,.084,.115,.084,.009,'#f3d899')
+   box(0,-.053,.012,.116,.036,.058,'#e4b857')
+   for(const x of [-.028,.028])box(x,.02,.005,.095,.025,.005,'#815538')
+   // Harness, horse, mane, head and driver.
+   box(0,.079,.041,.083,.043,.035,'#835135')
+   box(0,.105,.024,.029,.069,.032,'#805033')
+   box(0,.12,.029,.048,.092,.021,'#976342')
+   box(0,.092,.012,.016,.075,.035,'#3b2d24')
+   box(0,.075,.044,.01,.043,.037,'#e2b452')
+   post(0,.012,.016,.014,.038,.033,'#30536a')
+   post(0,.012,.012,.012,.071,.018,'#e8ba86')
+   post(0,.012,.017,.016,.089,.008,'#45372a')
+   box(.03,-.1,.003,.003,.08,.086,'#543c29')
+   box(.03,-.127,.003,.054,.128,.035,c.player?'#26d7c0':'#e5ad47')
+  })
+  for(const sign of [-1,1])for(const k of [0,1]){
+   const wheel=model(root,(post,box)=>{
+    post(0,0,.025,.025,-.004,.008,'#392922',12,1)
+    for(const s of [-1,1])box(0,0,.038,.005,s*.005,.002,'#d6a464')
+   })
+   wheel.position.set(.043*sign,k?-.086:-.02,.025);wheel.rotation.y=pi/2
+   wheels.push(wheel)
+   const leg=model(root,(_,box)=>box(0,0,.009,.012,-.046,.047,'#4e3521'))
+   leg.position.set(sign*.014,k?.108:.051,.047);legs.push(leg)
+  }
+  return {root,wheels,legs}
+ }
+ function remove(c,v){
+  v.root.removeFromParent();v.root.traverse(o=>o.geometry?.dispose());carts.delete(c)
+ }
+ function update(){
+  const seen=new Set()
+  for(const c of sim.league.book.cargo){
+   const loc=sim.league.position(c),patch=loc&&map.patches.get(loc.tile)
+   if(!patch||!patch.source.civil)continue
+   let v=carts.get(c)
+   if(!v){v=create(c);carts.set(c,v)}
+   seen.add(c)
+   if(v.patch!==patch){
+    v.patch=patch
+    v.path=caravanRoad(patch.terrain,loc.prev,loc.next)
+    v.length=0
+    v.distances=v.path.map((p,i)=>v.length+=i?p.distanceTo(v.path[i-1]):0)
+   }
+   const d=v.length*loc.part,j=v.distances.findIndex(x=>x>d)
+   v.root.visible=j>=1
+   if(j<1)continue
+   const a=v.path[j-1],b=v.path[j],q=a.clone().lerp(b,(d-v.distances[j-1])/(v.distances[j]-v.distances[j-1]))
+   const z=patch.source.baseZ+patch.terrain.footing(q.x,q.y).z
+   const p=patch.frame.toWorld(q.x,q.y,z),heading=patch.frame.toWorld(b.x,b.y,z).sub(p)
+   v.root.position.copy(p);v.root.rotation.z=Math.atan2(-heading.x,heading.y)
+   v.wheels.forEach(w=>w.rotation.z=d*walkScale/.025)
+   v.legs.forEach((leg,k)=>leg.rotation.x=.48*Math.sin(d*walkScale*25+(k===1||k===2?pi:0)))
+  }
+  for(const [c,v] of carts)if(!seen.has(c))remove(c,v)
+ }
+ return {update,dispose(){for(const [c,v] of carts)remove(c,v)}}
 }

@@ -27,7 +27,7 @@ function borough(ctx){
   return {internal,green,id,gate,coast,slope,zone,depth:coast?-.024:slope>1?-.016:gate?.012:.02*(roll(71+j)-.5)}
  })
  const wide=!!ctx.outskirts
- const layout=wide?(rank<=2?'village':rank===3||block?.layout==='ribbon'?'ribbon':'quarters'):block?.layout
+ const layout=site.layout==='ribbon'?'ribbon':site.layout==='grid'?'quarters':site.layout==='ring'&&!wide?null:wide?(rank<=2?'village':rank===3||block?.layout==='ribbon'?'ribbon':'quarters'):block?.layout
  const radii=layout?[]:city?[.205,.425,.65]:[.425]
  const origin=Math.atan2(along(0,.5,1).y,along(0,.5,1).x)
  function radius(a,d){
@@ -186,11 +186,13 @@ function borough(ctx){
   const center=lot?lot.center:place(a,d),u=V(-Math.sin(a)*side,Math.cos(a)*side),v=V(Math.cos(a)*side,Math.sin(a)*side)
   const w=keep?.068:wide?.031+roll(salt+2)*.004:band==='court'?.029:.032+roll(salt+2)*.007
   const b=keep?.054:wide?.029:band==='court'?.025:.031
-  const h=keep?.09:city&&(role==='academy'||band==='estate'||roll(salt+3)>.38)?.052:.031
+  const floors=keep?(site.storeys??(world.generator>=1?Math.max(2,rank+1):3)):
+   city&&(role==='academy'||band==='estate'||roll(salt+3)>.38)?(world.generator>=1?2+Math.floor(roll(salt+7)*(rank-1)):2):1
+  const h=Math.max(keep&&floors===3?.09:.031,.03+.022*(floors-1))
   const p=(x,y,t)=>center.clone().addScaledVector(u,x).addScaledVector(v,y).add(V(0,0,t))
   const coords=(x,y)=>({x:(x-center.x)*u.x+(y-center.y)*u.y,y:(x-center.x)*v.x+(y-center.y)*v.y})
-  const plot=Realm.dwelling({tile:site.tileId,index:plots.length,slot,role,name,profile,laneRadius,band,owner,center,a,side,d,keep,coords,w,b,p,h})
-  if(lot)plot.front=p(0,laneRadius,0)
+  const plot=Realm.dwelling({tile:site.tileId,index:plots.length,slot,role,name,profile,laneRadius,band,owner,center,a,side,d,keep,coords,w,b,p,h,floors})
+  plot.front=p(0,laneRadius,0)
   const frontage=lot?Math.round((Math.atan2(center.y,center.x)-origin)*N/tau+N)%N:j
   plot.zone=keep?'行政区':sectors[frontage].zone
   if(band==='work'){
@@ -275,7 +277,7 @@ function borough(ctx){
  }
  const blocked=wide?(x,y)=>walls(x,y)||grid.onWater(V(x,y))&&!roads.sample(x,y):walls
  const network=streetNetwork(street,links,radii,blocked,paved,routes,grid)
- return {canal:grid?.canal,bridges:grid?.bridges,onWater:grid?.onWater,layout:layout||"radial",plots,locals,z,axes,walls,routes,profile,city,network,street,sectors,plazas}
+ return {blocks:!!grid,canal:grid?.canal,bridges:grid?.bridges,onWater:grid?.onWater,layout:layout||"radial",plots,locals,z,axes,walls,routes,profile,city,network,street,sectors,plazas}
 }
 
 // Approximate local climate, in metres and degrees Celsius. Slope is rise/run.

@@ -126,7 +126,7 @@ function expanseLand(ctx){
    }
   }
   const lineOfRoad=[]
-  if(road)routes.push(lineOfRoad)
+  if(road){lineOfRoad.neighbor=id;routes.push(lineOfRoad)}
   let prev,shoulder
   for(let k=1;k<=steps;k++){
    const r=rad(k),active=road&&k<=end

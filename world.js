@@ -71,6 +71,8 @@ function validate(w){
   }else if(!Number.isFinite(p.lat)||Math.abs(p.lat)>90||!Number.isFinite(p.lon)||Math.abs(p.lon)>180)throw Error()
   if(p.model!==undefined&&(typeof p.model!=='string'||!Object.hasOwn(structures,p.model)))throw Error()
   if(p.civLevel!==undefined&&(!Number.isInteger(p.civLevel)||p.civLevel<1||p.civLevel>5))throw Error()
+  if(p.layout!=null&&!['grid','ring','ribbon','auto'].includes(p.layout))throw Error()
+  if(p.storeys!=null&&(!Number.isInteger(p.storeys)||p.storeys<1||p.storeys>128))throw Error()
   if(p.expand!==undefined&&typeof p.expand!=='boolean')throw Error()
   if(p.population!==undefined&&(!Number.isSafeInteger(p.population)||p.population<0))throw Error()
  }

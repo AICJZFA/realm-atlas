@@ -158,9 +158,9 @@ function realmActors(model,room){
    const l=h.loft
    if(!l)return
    const width=l.x0/(h.w*1.92)
-   for(let i=0;i<h.floors-1;i++){
+   for(let i=Math.max(0,h.level-1);i<=Math.min(h.level,h.floors-2);i++){
     if(h.level!==i&&h.level!==i+1)continue
-    const base=(i-h.level)*rise,sign=i?-1:1
+    const base=(i-h.level)*rise,sign=i%2?-1:1
     const a=-l.y0/(1.94*h.b),b=-l.y1/(1.94*h.b)
     const x=sign*(width+.5)/2,w=.5-width
     for(let k=0;k<16;k++){
@@ -183,7 +183,7 @@ function realmActors(model,room){
    for(let i=0;i<20;i++){
     const y=i*.05-.475
     const cut=h.level&&y>-.29&&y<.18
-    const left=cut&&h.level===2?-.27:-.5,right=cut&&h.level===1?.27:.5
+    const left=cut&&h.level%2===0?-.27:-.5,right=cut&&h.level%2===1?.27:.5
     b((left+right)/2,y,-.015,right-left,.049,.016,i%2?'#895a40':'#996749')
    }
    surface(box)

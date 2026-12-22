@@ -130,3 +130,20 @@ label:has(#terrainSeed) button{flex:none}
 #terrainSeed{font-family:monospace}
 #terrainSeed:invalid{outline:1px solid #a24832}
 dialog:has(.seedTools){width:min(35rem,94vw);max-height:94dvh;overflow:auto}
+
+#parcel{position:fixed;right:4vw;top:21vh;z-index:20;width:min(23rem,90vw);max-height:70dvh;overflow:auto;background:var(--paper);color:var(--dark);padding:1.25rem;border:1px solid;box-shadow:.45rem .45rem #433d3540}
+#parcel button:first-child:not(.primary){float:right;padding:.2rem .5rem}
+#parcel h2{margin:.8rem 0;font-size:1.5rem}
+#parcel dl{display:grid;grid-template-columns:5em 1fr;gap:.65rem;margin:1rem 0}
+#parcel dd{margin:0}
+#parcel p{overflow-wrap:anywhere}
+.cellEditor.unified label:first-of-type{grid-column:auto}
+.unified select,.unified input{min-width:0;max-width:100%}
+.unified .actions{position:sticky;bottom:0;background:var(--paper);padding:.6rem 0}
+
+.unified .structures canvas{height:clamp(36px,5vh,62px)}
+.unified .structures button{padding:.28rem}
+.unified .actions{position:static}
+.unified label select,.unified label input{flex:1;min-width:0}
+.unified label{display:grid;grid-template-columns:8em minmax(0,1fr);gap:.25rem}
+@media(max-width:650px){.unified label{grid-template-columns:1fr}}

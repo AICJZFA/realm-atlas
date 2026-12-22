@@ -237,7 +237,7 @@ const survey=(()=>{
   if(url.protocol.startsWith('http')){
    url.searchParams.set('tile',selected+1);history.replaceState(history.state,'',url)
   }
-  show()
+  show();inspectParcel(selected)
  }
  function leave(){
   if(!box.open||dir<0)return
@@ -316,7 +316,7 @@ const survey=(()=>{
     const X=p.x+x,Y=p.y+y
     if(Math.hypot(x,y)<stride*.1)continue
     const parts=Math.max(1,Math.ceil(Math.hypot(x,y)/.018))
-    let obstruction=false
+    let obstruction=local.life.obstructs(p.x,p.y,X,Y)
     for(let k=1;k<=parts;k++)if(local.map.blocked(p.x+x*k/parts,p.y+y*k/parts)){obstruction=true;break}
     if(obstruction)continue
     if(running&&!destination&&!local.life.inside)local.life.exert(Math.hypot(x,y))
@@ -466,7 +466,7 @@ const survey=(()=>{
    const source=local.map.current.source
    const hit=local.map.at(p.x,p.y),currentHeight=hit.z/walkScale-source.baseZ
    const climate=local.map.current.terrain.climateAt(hit.local.x,hit.local.y,currentHeight)
-   $('#surveyLocation').textContent=local.life.inside?.loft?local.life.inside.zone+'　/　'+(local.life.inside.level===0?'右侧上楼':local.life.inside.level===2?'左侧下楼':local.life.inside.floors===3?'左上 · 右下':'右侧下楼'):Math.round(climate.altitude)+' 米 · '+Math.round(climate.temperature)+' °C · '+climate.belt+'　/　'+fmt(geo(source.c.axis))
+   $('#surveyLocation').textContent=local.life.inside?.loft?local.life.inside.zone+'　/　'+(local.life.inside.level===0?'右侧上楼':local.life.inside.level===local.life.inside.floors-1?(local.life.inside.level%2?'右侧下楼':'左侧下楼'):local.life.inside.level%2?'左上 · 右下':'右上 · 左下'):Math.round(climate.altitude)+' 米 · '+Math.round(climate.temperature)+' °C · '+climate.belt+'　/　'+fmt(geo(source.c.axis))
    if(local.terrain.places&&!local.life.inside){
     const {x,y}=hit.local
     const near=local.terrain.places.find(p=>Math.hypot(p.point.x-x,p.point.y-y)<.65)
@@ -503,8 +503,6 @@ const survey=(()=>{
   else local.life.bag()
   start()
  }
- $('#surveyTerrain').onclick=()=>edit(1)
- $('#surveyCivic').onclick=()=>edit(CIV)
  $('#surveyNote').onclick=()=>edit('note')
  $('#surveyIn').onclick=()=>zoomSurface(-.15)
  $('#surveyOut').onclick=()=>zoomSurface(.15)
@@ -551,6 +549,7 @@ const survey=(()=>{
   e.stopPropagation()
   if(dir)return
   if(e.code==='Escape'){e.preventDefault();leave();return}
+  if(e.target.matches('input,select,textarea'))return
   if(e.code==='KeyB'){
    e.preventDefault()
    if(!e.repeat){stopTravel();if(local.life.talking)local.life.close();else local.life.bag();start()}

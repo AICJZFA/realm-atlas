@@ -75,3 +75,9 @@ body:has(#survey[open]){overflow:hidden}
 
 #survey.quarter #realmLabels,#survey.quarter .survey-tools,#survey.quarter #interact{display:none}
 @media(max-width:400px){.phone #survey .survey-bottom button{padding-inline:.57rem}}
+
+#encounter .ruleGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:.8rem 0}
+#encounter .ruleGrid label{display:grid;gap:.25rem;font-size:.85rem}
+#encounter .ruleGrid :is(input,select){min-width:0;width:100%;padding:.36rem;background:#e9dec4;color:#403426}
+#encounter .rulePreview{display:block;position:static;width:min(100%,360px);height:auto;margin:auto}
+#encounter .assetRow{flex-wrap:wrap}

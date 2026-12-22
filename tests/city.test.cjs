@@ -1,7 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const ctx=vm.createContext({flat:false,surface:'globe',window:{addEventListener(){}}})
-for(const name of ['three.min','grid','terrain','biomes','geography','world','civilization','projection','relief','landscapes','settlements','urban','entities','seasons','commerce','realm-views','kingdom','travel','survey-land']){
+Object.assign(ctx,{TextDecoder,TextEncoder,ArrayBuffer,Uint8Array,DataView,Blob,URL,performance})
+for(const name of ['three.min','glb-loader','model-library','grid','terrain','biomes','geography','world','civilization','projection','relief','landscapes','settlements','urban','entities','seasons','commerce','realm-views','kingdom','travel','survey-land','expanse']){
  vm.runInContext(fs.readFileSync(path.join(__dirname,'..',name+'.js'),'utf8'),ctx,{filename:name+'.js'})
 }
 const run=s=>vm.runInContext(s,ctx)
@@ -89,7 +90,11 @@ test('Citizens spend nights indoors, commute through doorways and seek food',()=
   sim.s.minutes=t
   const state=routine(n,town,sim)
   door||=!!state.door
-  if(!state.door)assert.ok(!town.walls(state.pos.x,state.pos.y))
+  if(!state.door){
+   if(state.house)state.house.level=state.floor
+   assert.ok(!town.walls(state.pos.x,state.pos.y),JSON.stringify([t,state.house?.key,state.floor,state.house?.coords(state.pos.x,state.pos.y)]))
+   if(state.house)state.house.level=0
+  }
  }
  assert.ok(door)
  sim.league.resident(n.key).hunger=90
@@ -135,8 +140,6 @@ test('A broken connection returns freight and its fee, then seasons keep stocks 
  assert.ok(c.league.book.log.length)
 })
 test('Local GLB parser accepts a triangle and rejects external resources',async()=>{
- Object.assign(ctx,{TextDecoder,TextEncoder,ArrayBuffer,Uint8Array,DataView,Blob,URL,performance})
- for(const name of ['glb-loader','model-library'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',name+'.js'),'utf8'),ctx)
  const json={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0}}]}],
   accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[1,1,1]}],
   bufferViews:[{buffer:0,byteLength:36}],buffers:[{byteLength:36}]}
@@ -274,4 +277,110 @@ test('Both sides of each shared street have accessible homes and shops up to the
   }
  }
  assert.ok(keys.size>=3*9)
+})
+
+function districts(large=false){
+ return run(`(()=>{
+  world=sample(true,6);cells=gridFor(6)
+  world.tiles=cells.map(()=>[PLAIN,0,1])
+  world.expanded=${large}
+  const a=cells.find(c=>c.near.length===6).i
+  const b=cells[a].near[0].i
+  const c=cells[b].near.find(n=>n.i!==a&&!cells[a].near.includes(n)).i
+  world.sites=[{tileId:a,name:'A',model:'capital',storeys:9,layout:'grid',expand:false},
+   {tileId:c,name:'C',model:'town',layout:'ring',expand:false}]
+  clearCivilization()
+  const travel=travelWorld(true)
+  const sim=Seasons.create(Realm.decode(),9)
+  sim.league=tradeLeague(sim,society().byId,cells,world.tiles,travel.plan)
+  const route=sim.league.towns.get(a).routes.find(r=>r.to===c)
+  const tiles=route.path.map(i=>surveyLand(travel.tile(i),true))
+  return {a,c,sim,route,tiles,travel,chart:travelChart(travel,a)}
+ })()`)
+}
+test('A gridded capital connects every front door and all nine floors',()=>{
+ const {tiles}=districts(),town=tiles[0].town
+ assert.ok(town.blocks)
+ assert.ok(!tiles.at(-1).town.blocks)
+ for(const h of town.plots){
+  const path=town.network.path(town.plazas[0],h.door)
+  assert.ok(path.length,h.name)
+  for(let j=1;j<path.length;j++)for(let k=0;k<=25;k++){
+   const p=path[j-1].clone().lerp(path[j],k/25)
+   assert.ok(!town.walls(p.x,p.y),h.name)
+  }
+ }
+ const h=town.plots.find(p=>p.keep)
+ assert.equal(h.floors,9)
+ for(const up of [true,false])for(let flight=0;flight<8;flight++){
+  const i=up?flight:7-flight
+  for(let j=0;j<=40;j++){
+   const q={x:(i%2?-1:1)*h.w*.7,y:(.6-(up?j:40-j)/40*1.05)*h.b}
+   assert.ok(!Realm.blocked(h,q,.002))
+   Realm.step(h,q)
+   assert.ok(Realm.elevation(h,q)>=0)
+  }
+  assert.equal(h.level,i+Number(up))
+ }
+})
+test('Physical caravans follow roads across shared seams and resume mid-route',()=>{
+ const {a,c,route,tiles,sim,chart,travel}=districts()
+ assert.ok(sim.change({},{wool:3}))
+ assert.ok(sim.league.send(a,c,'wool',3,0,true))
+ const cargo=sim.league.book.cargo[0]
+ assert.equal(sim.league.position(cargo).tile,a)
+ const road=run('caravanRoad')
+ let prior
+ tiles.forEach((t,i)=>{
+  const path=road(t,route.path[i-1],route.path[i+1])
+  assert.ok(path.length>=2)
+  const frame=chart.frame(route.path[i],t.ring)
+  const project=v=>frame.toWorld(v.x,v.y,t.src.baseZ+t.footing(v.x,v.y).z)
+  if(prior)assert.ok(prior.distanceTo(project(path[0]))<.001,'gate '+prior.distanceTo(project(path[0])))
+  prior=project(path.at(-1))
+  for(let j=1;j<path.length;j++)for(let k=1;k<30;k++){
+   const v=path[j-1].clone().lerp(path[j],k/30)
+   assert.ok(t.footing(v.x,v.y).road,'unpainted '+i+' '+v.x+','+v.y)
+   assert.ok(!t.town?.walls(v.x,v.y))
+  }
+ })
+ sim.advance((cargo.arrival*1440-sim.s.minutes)/2)
+ assert.equal(sim.league.position(cargo).tile,route.path[1])
+ const restored=Realm.decode(JSON.parse(Realm.encode({sim:sim.s})))
+ const next=Seasons.create(restored,9)
+ next.league=run('tradeLeague')(next,run('society().byId'),run('cells'),run('world.tiles'),travel.plan)
+ assert.deepEqual(next.league.position(next.league.book.cargo[0]),sim.league.position(cargo))
+})
+test('Upper-floor schedules do not move the player and custom GLB triggers are separate from collision',()=>{
+ const {tiles,sim}=districts(),town=tiles[0].town
+ const routine=run('routine')
+ sim.s.minutes=200
+ const resident=town.locals.find(n=>routine(n,town,sim).floor>0)
+ assert.ok(resident)
+ const h=routine(resident,town,sim).house
+ let descended=false
+ for(let k=410;k<=510;k+=.1){
+  sim.s.minutes=k
+  const a=routine(resident,town,sim)
+  if(a.house===h&&a.pos.z>0&&a.pos.z<h.loft.top)descended=true
+  assert.equal(h.level,0)
+ }
+ assert.ok(descended)
+ const library=run('modelLibrary')
+ library.records.set('house',{rules:{zones:[{x:0,y:0,w:15,d:15,floor:2,mode:'碰撞'},{x:0,y:60,w:20,d:20,mode:'交互',action:'制作'}]}})
+ try{
+  assert.ok(!Realm.blocked(h,{x:0,y:0},.002))
+  h.level=1
+  assert.ok(Realm.blocked(h,{x:0,y:0},.002))
+  assert.equal(library.zone(h,{x:0,y:.6*h.b},'交互').action,'制作')
+ }finally{library.records.delete('house')}
+})
+
+test('Expanded cargo follows the full road through rural bends',()=>{
+ const {tiles,route}=districts(true)
+ tiles.forEach((t,i)=>{
+  const path=run('caravanRoad')(t,route.path[i-1],route.path[i+1])
+  assert.ok(path.length>20)
+  assert.ok(path.some(p=>p.length()>20))
+ })
 })

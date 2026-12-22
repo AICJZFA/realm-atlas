@@ -33,7 +33,7 @@ function civicList(list){
   },civBrush===model)
   b.prepend(structureIcon(model))
   el('small',grade[model]+' 级',b)
-  b.title=structures[model]+' · '+grade[model]+' 级，选中后点击地块放置'
+  b.title=structures[model]+' · '+grade[model]+' 级，选中后拖动放置'
   list.append(b)
  }
 }
@@ -94,7 +94,7 @@ function civicPanel(detail){
  if(i>=0)controls.append(action('地块详图',()=>survey.open(i),true))
  if(world.sites.some(p=>rankOf(p)))controls.append(action(world.sites.some(p=>p.model==='capital')?'定位王都':'定位中心',centerSettlement))
  if(i<0){
-  el('p',civBrush?'点击陆地放置，选择「单块编辑」可停止放置。':'点选地图上的地块即可编辑。也可以先从左侧选择聚落模型，再点击陆地放置。')
+  el('p',civBrush?'拖动放置，选择「单块编辑」可停止放置。':'点选地图上的地块即可编辑。也可以先从左侧选择聚落模型，再拖动放置。')
   const dl=el('dl','')
   for(let n=5;n>=1;n--){
    const count=Array.from(society().byId.values()).filter(p=>rankOf(p)===n).length
@@ -111,36 +111,12 @@ function settlementFields(i,p,rank){
  const info=el('div',p?.auto?'自动 · '+society().byId.get(p.sourceId).name+' 辖区':rank?p.name+' · '+(p.districts||0)+' 块附属聚落':'选择模型建立聚落，或直接设置领土。')
  info.className='civ-note'
  el('div','',info).id='cityInfo'
- const models=Object.keys(grade).filter(m=>grade[m]).sort((a,b)=>grade[b]-grade[a]).map(m=>[m,structures[m]])
- if(!rank)models.unshift(['none','请选择'])
- civSelect('建筑模型','civModel',models,p?.model||'none',model=>{
-  if(model!=='none'){civBrush='';changeBuilding(i,model)}
- })
- if(rank){
-  civSelect('文明等级','civLevel',[1,2,3,4,5].map(n=>[n,rankLabel(n)]),rank,v=>{
-   civBrush='';changeBuilding(i,typical[+v],+v)
-  })
- }
- const country=civSelect('所属国家','civCountry',[[-1,'无归属'],...world.countries.map((v,j)=>[j,v.name])],k,value=>{
-  const old=snapshot()
-  if(p?.auto)pinSettlement(i,p.model)
-  world.tiles[i][1]=+value;changed(old)
- })
- country.disabled=type===SEA
- const group=civSelect('国家阵营','civGroup',[[-1,'中立'],...world.groups.map((v,j)=>[j,v.name])],c?.group??-1,value=>{
-  const old=snapshot();c.group=+value;changed(old)
- })
- group.disabled=!c
- group.title='阵营变更适用于该国家的所有领土'
- if(rank>=3){
-  const label=el('label','自动发展周边聚落'),input=el('input','',label)
-  input.type='checkbox';input.checked=p.expand!==false
-  input.onchange=()=>{const old=snapshot();pinSettlement(i,p.model).expand=input.checked;changed(old)}
- }
- const buttons=el('div','');buttons.className='actions'
- if(rank)buttons.append(action('编辑资料',()=>editCell(i,world.sites.findIndex(s=>s.tileId===i)),true),
-   action('移除建筑',()=>{civBrush='';removeBuilding(i)}))
- if(p?.auto)buttons.append(action('独立管理',()=>{const old=snapshot();pinSettlement(i,p.model);changed(old)}))
- if(world.vacant?.includes(i)&&!p)buttons.append(action('恢复自动发展',()=>{const old=snapshot();setVacant(i,false);changed(old)}))
+ const dl=el('dl','')
+ row(dl,'国家',c?.name||'无归属')
+ row(dl,'阵营',world.groups[c?.group]?.name||'中立')
+ if(rank)row(dl,'布局',p.layout==='ribbon'?'沿街长镇':p.layout==='grid'?'街坊路网':p.layout==='ring'?'环城放射':'自动')
+ detail.append(action('编辑地块',()=>editCell(i),true))
+ if(p?.auto)detail.append(action('独立管理',()=>{const old=snapshot();pinSettlement(i,p.model);changed(old)}))
+ if(world.vacant?.includes(i)&&!p)detail.append(action('恢复自动发展',()=>{const old=snapshot();setVacant(i,false);changed(old)}))
 }
 

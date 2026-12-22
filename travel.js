@@ -19,11 +19,26 @@ function travelWorld(civil){
  const street=i=>1+(radius(i)-1)*groundScale/buildingScale
  const levels=heights.map(p=>p?.level?{level:1+(p.level-1)*groundScale/buildingScale}:null)
  const plan=planCities(cells,sites,street,unit,levels)
+ // Build shared gate cross-sections for every overland trade connection.
+ if(civil&&typeof freightRoutes==='function'){
+  plan.freight=freightRoutes(sites,cells,world.tiles,plan)
+  for(const town of plan.freight.values())for(const {path} of town.routes)for(let k=1;k<path.length;k++){
+   const a=path[k-1],b=path[k]
+   if(plan.spans.has(a)||plan.spans.has(b))continue
+   const level=((plan.blocks.get(a)?.level??street(a))+(plan.blocks.get(b)?.level??street(b)))/2
+   const gate=plan.roads.get(a)?.get(b)||{level,surface:level+unit*.022,width:.078}
+   gate.freight=true
+   for(const [i,n] of [[a,b],[b,a]]){
+    if(!plan.roads.has(i))plan.roads.set(i,new Map())
+    plan.roads.get(i).set(n,gate)
+   }
+  }
+ }
  // A walled, isolated settlement still needs a way out on foot. Prefer a
  // gentle land approach and taper it into a short path on the next tile.
  for(const block of plan.blocks.values()){
   const group=block.group
-  if(group.village||group.gates||group.exit)continue
+  if(group.village||group.gates||group.exit||group.ids.some(id=>[...(plan.roads.get(id)||[])].some(([n,p])=>p.freight&&!group.ids.includes(n))))continue
   const options=[]
   for(const id of group.ids){
    const b=plan.blocks.get(id)
@@ -146,7 +161,7 @@ function travelWorld(civil){
  }
  function tile(i){
   const c=cells[i],edges=c.near.map(n=>n.i)
-  return {i,c,edges,heights,land,scale,site:sites.get(i),unit,layout:cells,h:radius(i),s:c.size,
+  return {i,c,civil,edges,heights,land,scale,site:sites.get(i),unit,layout:cells,h:radius(i),s:c.size,
    radius,raised,plan,environment:environment(i,edges),baseZ:altitude(i),streetZ:street(i),seams:edges.map(n=>edge(i,n))}
  }
  return {tile,unit,plan,civil,scale}
@@ -295,9 +310,11 @@ function travelStream(id,civil,view){
   const f=at(x,y)
   if(!f||f.roof>f.z+.019*walkScale)return true
   const terrain=patches.get(f.id).terrain
-  if(terrain.town?.walls(f.local.x,f.local.y))return true
+  const radius=typeof modelLibrary!=='undefined'&&modelLibrary.rules('hero')?.radius
+  const margin=radius?radius/parcelRadiusM:.002
+  if(terrain.town?.walls(f.local.x,f.local.y,margin))return true
   return terrain.obstacles.some(t=>
-   (f.local.x-t.x)**2+(f.local.y-t.y)**2<t.r**2)
+   (f.local.x-t.x)**2+(f.local.y-t.y)**2<(t.r+margin-.002)**2)
  }
  function advance(p,goal){
   const hit=find(p.x,p.y)

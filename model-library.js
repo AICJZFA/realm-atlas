@@ -54,7 +54,7 @@ const modelLibrary=(()=>{
   const result=data&&await parse(data.bytes)
   if(!restore)try{await save(key,data)}catch(e){release(result);throw e}
   release(records.get(key))
-  if(result)records.set(key,{...result,name:data.name})
+  if(result)records.set(key,{...result,name:data.name,rules:data.rules||defaults(key)})
   else records.delete(key)
   messages.delete(key);revision++
  }
@@ -96,6 +96,10 @@ const modelLibrary=(()=>{
     const b=document.createElement('button');b.textContent=caption
     b.onclick=()=>caption==='导入'?input.click():apply(null)
     row.append(b)
+   }
+   if(a){
+    const edit=document.createElement('button');edit.textContent='碰撞与交互'
+    edit.onclick=()=>configure(key,panel,text,redraw);row.append(edit)
    }
    panel.append(row)
    if(messages.has(key))text('small',messages.get(key))
@@ -186,5 +190,92 @@ const modelLibrary=(()=>{
    attr.needsUpdate=true
   }
  }
- return {menu,character,buildings,ready,records,parse}
+ function defaults(key){
+  return {radius:key==='citizen'?0:.39,reach:key==='hero'?1:9,clear:72,solid:true,
+   action:'默认',label:'查看',zones:[]}
+ }
+ function rules(key){return records.get(key)?.rules}
+ function configure(key,panel,text,redraw){
+  const asset=records.get(key),draft=structuredClone(asset.rules)
+  const building=['keep','house'].includes(key)
+  function render(){
+   panel.replaceChildren()
+   text('strong',slots[key]+'　／　碰撞与交互')
+   text('small',asset.name+' · 修改仅应用于本机此模型的实例')
+   const grid=document.createElement('div');grid.className='ruleGrid';panel.append(grid)
+   function input(obj,k,title,range){
+    const l=document.createElement('label'),el=document.createElement(range?.options?'select':'input')
+    l.textContent=title
+    if(range?.options)for(const name of range.options)el.add(new Option(name,name))
+    else if(range){el.type='number';[el.min,el.max,el.step]=range;el.required=true}
+    else el.maxLength=30
+    el.value=obj[k];el.name=k
+    el.oninput=()=>{obj[k]=el.type==='number'?+el.value:el.value;preview()}
+    l.append(el);grid.append(l)
+   }
+   const button=(label,fn,parent=panel)=>{
+    const b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.append(b)
+   }
+   if(key==='hero'){
+    input(draft,'radius','身体半径（米）',[.1,.55,.01])
+    input(draft,'reach','互动距离倍率',[.4,2,.05])
+   }else if(key==='citizen'){
+    input(draft,'radius','避让半径（米，0 关闭）',[0,1,.01])
+    input(draft,'reach','交谈距离（米）',[1,15,.1])
+   }else if(key==='door'){
+    input(draft,'clear','通行角度（度）',[10,90,1])
+    input(draft,'reach','开门距离（米）',[1,15,.1])
+   }
+   const actions=['默认','查看','行囊','制作','休息','炼金']
+   if(!building){
+    input(draft,'action','互动动作',{options:key==='hero'?['默认','制作','行囊']:actions})
+    input(draft,'label','互动提示')
+   }
+   const canvas=document.createElement('canvas')
+   function preview(){
+    if(!building)return
+    const g=canvas.getContext('2d')
+    g.fillStyle='#e7dbbd';g.fillRect(0,0,360,180)
+    g.strokeStyle='#827654';g.strokeRect(90,0,180,180)
+    g.fillStyle='#594b36';g.fillText('门',175,175)
+    draft.zones.forEach((v,k)=>{
+     g.fillStyle=v.mode==='碰撞'?'#ae5a39a0':'#2475739a'
+     g.fillRect(180+.9*(v.x-v.w/2),90+.9*(v.y-v.d/2),.9*v.w,.9*v.d)
+     g.fillStyle='#30281f';g.fillText(k+1,180+.9*v.x,90+.9*v.y)
+    })
+   }
+   if(building){
+    text('small','俯视图下方是门口。以建筑半宽、半深为 100，中心为 0。红色为附加碰撞，绿色为 E 互动区域。')
+    canvas.width=360;canvas.height=180;canvas.className='rulePreview';panel.append(canvas,grid)
+    draft.zones.forEach((v,k)=>{
+     button('移除区域 '+(k+1),()=>{draft.zones.splice(k,1);render()},grid)
+     input(v,'mode','类型',{options:['碰撞','交互']})
+     input(v,'floor','楼层（0 全部）',[0,128,1])
+     for(const [name,label] of [['x','横向'],['y','朝门'],['w','宽度'],['d','深度']])input(v,name,label,name==='x'||name==='y'?[-100,100,1]:[1,200,1])
+     input(v,'action','动作',{options:actions.slice(1)})
+     input(v,'label','互动提示')
+    })
+    button('＋ 添加区域',()=>{draft.zones.push({x:0,y:0,w:25,d:25,floor:1,mode:'交互',action:'查看',label:'铭文'});render()})
+    preview()
+   }
+   button('重设参数',()=>{Object.assign(draft,defaults(key));render()})
+   button('取消',redraw)
+   button('保存设置',async()=>{
+    for(const el of grid.querySelectorAll('input'))if(!el.reportValidity())return
+    try{
+     const data=await request(db.transaction('models').objectStore('models').get(key))
+     if(records.get(key)!==asset||!data)return
+     await save(key,{...data,rules:draft})
+     asset.rules=draft;redraw()
+    }catch{if(panel.isConnected)text('small','保存失败，请检查浏览器存储。')}
+   })
+  }
+  render()
+ }
+ function zone(h,q,mode,margin=0){
+  const cfg=rules(h.keep?'keep':'house')
+  return cfg?.zones.find(v=>v.mode===mode&&(!v.floor||v.floor===h.level+1)&&
+   Math.abs(q.x-h.w*v.x/100)<=h.w*v.w/200+margin&&Math.abs(q.y-h.b*v.y/100)<=h.b*v.d/200+margin)
+ }
+ return {menu,character,buildings,ready,records,parse,rules,zone}
 })()

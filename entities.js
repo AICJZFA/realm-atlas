@@ -14,11 +14,11 @@ const Realm = (()=>{
    fixture('shelf',.432,-.03,.115,.36),
    fixture('talk',0,.282,.37,.09)
   ]
-  const floors=spec.keep?3:spec.h>=.05?2:1
+  const floors=spec.floors??(spec.keep?3:spec.h>=.05?2:1)
   const loft=floors>1?{x0:spec.w*.52,x1:spec.w,y0:b*.56,y1:-b*.34,top:.022}:null
   const rooms=Array.from({length:floors},(_,i)=>i?{
-   name:i===2?'观星阁':shop?'工坊仓库':spec.keep?'议事厅':'客房',
-   fixtures:[fixture('chest',-.14,.28,.14,.10),fixture(i===2||shop?'alchemy':'bed',.14,.08,.13,.25),fixture('shelf',.374,.38,.07,.08)]
+   name:i===floors-1&&i>=2?'观星阁':shop?'工坊仓库':spec.keep?'议事厅':'客房',
+   fixtures:[fixture('chest',-.102,.28,.14,.10),fixture(i===2||shop?'alchemy':'bed',.105,.08,.13,.25),fixture('shelf',.374,.38,.07,.08)]
   }:{name:'门厅',fixtures})
   rooms.forEach((room,i)=>{if(i)for(const f of room.fixtures)f.key=key+'/level/'+i+'/'+f.action})
   if(loft){
@@ -34,11 +34,15 @@ const Realm = (()=>{
  }
  function roomPoint(h,q){return {x:q.x/(1.92*h.w),y:-q.y/(1.94*h.b)}}
  // Odd flights occupy the west side. Commit a new floor only at a landing.
+ function flightAt(h,q){
+  const up=h.level%2===0?q.x>0:q.x<0
+  return up?h.level:h.level-1
+ }
  function stairs(h,q){
   const l=h.loft
   if(!l||Math.abs(q.x)<l.x0||Math.abs(q.x)>h.w||Math.abs(q.y)>h.b)return null
-  const flight=q.x>0?0:1
-  if(flight+1>=h.floors||h.level<flight||h.level>flight+1)return null
+  const flight=flightAt(h,q)
+  if(flight<0||flight+1>=h.floors||h.level<flight||h.level>flight+1)return null
   return {flight,t:Math.max(0,Math.min(1,(l.y0-q.y)/(l.y0-l.y1)))}
  }
  function step(h,q){
@@ -52,13 +56,15 @@ const Realm = (()=>{
  function blocked(h,q,m){
   const X=Math.abs(q.x),{w,b,entrance:e}=h
   if(X>w+m||Math.abs(q.y)>b+m)return false
+  const bindings=typeof modelLibrary==='undefined'?null:modelLibrary
+  if(m>.001&&bindings?.zone(h,q,'碰撞',m))return true
   if(X>=w-m||q.y<=-b+m)return true
-  if(q.y>=b-m&&(h.level||X>e.half-m||h.angle<e.clear))return true
+  if(q.y>=b-m&&(h.level||X>e.half-m||h.angle<(bindings?.rules('door')?.clear*pi/180||e.clear)))return true
   if(m<=.001)return false
   const {x,y}=roomPoint(h,q)
   if(h.loft){
-   const l=h.loft,flight=q.x>0?0:1
-   if(flight+1<h.floors&&(h.level===flight||h.level===flight+1)){
+   const l=h.loft,flight=flightAt(h,q)
+   if(flight>=0&&flight+1<h.floors&&(h.level===flight||h.level===flight+1)){
     if(Math.abs(X-l.x0)<m+.001&&(h.level===flight?q.y<l.y0:q.y>l.y1))return true
     if(X>l.x0&&q.y<l.y0&&q.y>l.y1)return false
    }
