@@ -51,6 +51,28 @@ function surveyScene(src,civil){
  }
  // The large polygon and its houses persist as the camera moves. Only
  // the nearby undergrowth and trunks have to be rebuilt while walking.
+ function animateIndustry(patch,time){
+  const data=patch.terrain.moving
+  if(!data)return
+  const geometry=patch.meshes[patch.terrain.batches.indexOf(data)].geometry
+  const attr=geometry.attributes.position,out=attr.array,p=V()
+  for(const {kind,origin:o,axis:a,start,end} of data.rigs){
+   const phase=o.x*7+o.y*11
+   const angle=kind==='mill'?time*.81:kind==='boat'?.039*Math.sin(time*1.4):0
+   const c=Math.cos(angle),s=Math.sin(angle)
+   const drift=kind==='cart'?.095*Math.sin(time*.71):kind==='sheep'?.012*Math.sin(time*.76+phase):0
+   const lift=kind==='boat'?.004*Math.sin(time*1.7):kind==='hoist'?.025*(1+Math.sin(time*.83)):0
+   for(let i=start;i<end;i+=3){
+    p.fromArray(data.pos,i)
+    const d=(p.x-o.x)*a.x+(p.y-o.y)*a.y,z=p.z-o.z
+    const offset=d*(c-1)-z*s+drift
+    patch.frame.toWorld(p.x+offset*a.x,p.y+offset*a.y,patch.source.baseZ+o.z+d*s+z*c+lift,p).toArray(out,i)
+   }
+  }
+  attr.needsUpdate=true
+  geometry.computeVertexNormals()
+  geometry.computeBoundingSphere()
+ }
  function releaseDetail(patch){
   if(!patch.detail)return
   scene.remove(patch.detail)
@@ -212,6 +234,7 @@ function surveyScene(src,civil){
    leg.rotation.x=moving?sign*Math.sin(step)*.5:0
    arm.rotation.x=-leg.rotation.x*.74
   }
+  animateIndustry(map.current,life.elapsed)
   const light=life.daylight,wet=life.weather!=='晴'
   sky.intensity=(life.inside?1.65:.68+1.26*light)*(wet?.9:1)
   sun.intensity=(life.inside?1.3:2.35*light)*(wet?.62:1)

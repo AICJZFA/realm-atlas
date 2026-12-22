@@ -9,6 +9,14 @@ function expanseLand(ctx){
 
  const ports=civil?ctx.ports:null,rank=rankOf(site)
  const settlement=built&&!isWater(t)&&!isHot(t)&&t!==PIT
+ // Keep moving pieces separate from the fixed collision and door buffers.
+ // A single small batch per tile carries all the articulated parts.
+ ctx.motion=(kind,origin,axis,build)=>{
+  const data=ctx.moving??=ctx.batch()
+  const start=data.pos.length
+  build(data)
+  ;(data.rigs??=[]).push({kind,origin,axis,start,end:data.pos.length})
+ }
  const gates=new Map(),outskirts=[],places=[],reserved=[],routes=[]
  const steps=36,rad=k=>1+(k-1)*(R-1)/(steps-1)
  const rng=k=>hash32(world.terrainSeed^Math.imul(src.i+1,15485863)^Math.imul(k+1,19609))/4294967296
@@ -274,6 +282,7 @@ function expanseLand(ctx){
      if(i%5===0)for(const x of [-.043,.043])
       props.quad(pier(x-.004,y,-.13),pier(x+.004,y,-.13),pier(x+.004,y,.021),pier(x-.004,y,.021),'#603b25')
     }
+    ctx.motion('boat',pier(.11,.275),forward,props=>{
     props.quad(pier(.079,.21,.006),pier(.141,.21,.006),pier(.141,.34,.006),pier(.079,.34,.006),'#b77d4e')
     props.emit(pier(.106,.24,.006),pier(.114,.24,.006),pier(.11,.24,.197),'#47322b')
     for(const s of [-1,1]){
@@ -281,6 +290,7 @@ function expanseLand(ctx){
      props.quad(pier(.11,.13,-.025),pier(.11+s*.031,.21,.006),pier(.11+s*.031,.34,.006),pier(.11,.41,-.025),'#7c4529')
      props.emit(pier(.11,.24,.03),pier(.11,.24,.183),pier(.11+s*.067,.273,.04),s>0?'#e6ae64':'#fff3cf')
     }
+    })
     // Two slips and an angled rubble arm shelter the working harbour.
     for(let i=0;i<18;i++){
      const x=-.043-i*.016
@@ -468,7 +478,8 @@ function expanseScenery(terrain,rng){
    }
    const grove=noise(x,y,.95)*.3+noise(x,y,.22)*.35
    const wooded=t===FOREST||t===PLAIN||t===MOUNTAIN||water
-   const chance=t===FOREST?.53+grove:t===PLAIN?.067+grove*.56:.095+grove*.39
+   const fringe=reserved.some(p=>p.r>.5&&Math.hypot(x-p.x,y-p.y)<p.r+.22)
+   const chance=fringe&&wooded?.34+grove*.38:t===FOREST?.53+grove:t===PLAIN?.067+grove*.56:.095+grove*.39
    if(wooded&&roll(4)<chance){
     const env=terrain.climateAt(x,y,z)
     if(t===FOREST&&b.manual||roll(5)<env.forest){
@@ -504,16 +515,16 @@ function expanseScenery(terrain,rng){
 function wayside(terrain,center,forward,side,kind,sign){
  const {props,roofs}=terrain
  const point=(x,y,z)=>center.clone().addScaledVector(side,sign*x).addScaledVector(forward,y).setZ(center.z+z)
- function box(x,y,w,d,z,h,color){
+ function box(x,y,w,d,z,h,color,batch=props){
   const p=(a,b,H)=>point(x+a*w,y+b*d,H)
   const loops=[[-1,-1],[1,-1],[1,1],[-1,1]]
   const base=loops.map(([a,b])=>p(a,b,z)),top=loops.map(([a,b])=>p(a,b,h))
   for(let k=0;k<4;k++){
    const n=(k+1)%4
-   props.quad(base[k],base[n],top[n],top[k],color,k%2?.8:1)
+   batch.quad(base[k],base[n],top[n],top[k],color,k%2?.8:1)
   }
-  props.quad(...top,color)
-  if(h>.019){
+  batch.quad(...top,color)
+  if(batch===props&&h>.019){
    roofs.put(top[0],top[1],top[2],color)
    roofs.put(top[0],top[2],top[3],color)
   }
@@ -560,9 +571,11 @@ function wayside(terrain,center,forward,side,kind,sign){
   }
   for(let i=0;i<9;i++){
    const x=.27+.066*Math.cos(i*7),y=-.236+.058*i
-   box(x,y,.009,.014,.006,.019,i%4?'#fff6db':'#887267')
-   box(x,y+.015,.006,.006,.009,.017,'#54453c')
-   for(const a of [-1,1])for(const b of [-1,1])box(x+a*.006,y+b*.009,.001,.001,-.003,.007,wood)
+   terrain.motion('sheep',point(x,y,0),forward,data=>{
+   box(x,y,.009,.014,.006,.019,i%4?'#fff6db':'#887267',data)
+   box(x,y+.015,.006,.006,.009,.017,'#54453c',data)
+   for(const a of [-1,1])for(const b of [-1,1])box(x+a*.006,y+b*.009,.001,.001,-.003,.007,wood,data)
+   })
   }
  }else if(kind==='mine'||kind==='works'){
   for(const x of [.20,.29])for(const y of [-.05,.05])box(x,y,.006,.006,-.01,.136,wood)
@@ -588,7 +601,12 @@ function wayside(terrain,center,forward,side,kind,sign){
    box(.172,-.184,.003,.024,0,.034,'#ffaf3c')
    box(.245,0,.024,.008,.112,.155,'#403d39')
    for(const y of [-.014,.014])box(.16,y,.083,.002,0,.003,'#494748')
-   box(.14,0,.022,.017,.004,.025,'#93633d')
+   terrain.motion('cart',point(.207,0,0),side.clone().multiplyScalar(sign),data=>{
+    box(.207,0,.022,.017,.007,.025,'#93633d',data)
+    box(.207,0,.019,.014,.025,.031,'#514b49',data)
+    for(const a of [-1,1])for(const d of [-1,1])
+     box(.207+a*.014,d*.014,.005,.003,.002,.01,'#302e2e',data)
+   })
    for(let i=0;i<9;i++)box(.26+i%3*.029,.13+Math.floor(i/3)*.03,.016,.016,-.01,.02+.037*Math.sin(i)**2,'#6d6563')
   }else{
    box(.245,0,.045,.046,0,.078,'#9e5442')
@@ -606,13 +624,31 @@ function wayside(terrain,center,forward,side,kind,sign){
   for(let k=0;k<6;k++)box(.156+k%3*.033,.16+Math.floor(k/3)*.034,.016,.016,-.003,.03,'#a16e40')
   box(.18,0,.008,.008,-.003,.139,wood)
   box(.14,0,.058,.006,.128,.138,wood)
-  box(.09,0,.001,.001,.068,.128,'#382e25')
-  box(.09,0,.016,.016,.04,.068,'#bd8649')
+  box(.09,0,.001,.001,.102,.128,'#382e25')
+  terrain.motion('hoist',point(.09,0,0),forward,data=>{
+   box(.09,0,.001,.001,.045,.102,'#382e25',data)
+   box(.09,0,.016,.016,.017,.045,'#bd8649',data)
+   box(.09,0,.017,.017,.026,.029,wood,data)
+  })
  }else if(kind==='oasis'){
+  // Spring, feeder channels and herb beds on the dry side of the road.
+  const rim=(k,r,z)=>point(.26+.092*r*Math.cos(k*pi/9),.13*r*Math.sin(k*pi/9),z)
+  for(let i=0;i<18;i++){
+   props.emit(point(.26,0,.001),rim(i,1,.001),rim(i+1,1,.001),i%3?'#2ca6aa':'#43c2b2')
+   props.quad(rim(i,1,.001),rim(i+1,1,.001),rim(i+1,1.18,.005),rim(i,1.18,.005),'#89b14a')
+  }
+  for(const s of [-1,1]){
+   box(.26,s*.226,.007,.105,0,.002,'#309b9b')
+   for(let i=0;i<5;i++)for(const d of [-1,1]){
+    const y=s*(.17+.036*i),x=.26+d*.062
+    box(x,y,.047,.015,0,.002,'#966742')
+    for(let j=-2;j<=2;j++)box(x+.018*j,y,.006,.01,.002,.009+(i%3)*.003,i%2?'#709541':'#9ab855')
+   }
+  }
   for(const y of [-.23,0,.23]){
-   box(.17,y,.006,.006,-.01,.099,wood)
+   box(.139,y,.006,.006,-.01,.099,wood)
    for(let k=0;k<7;k++){
-    const tip=(r,h,l=0)=>point(.17+r*Math.cos(k*.897)+l*Math.sin(k*.897),y+r*Math.sin(k*.897)-l*Math.cos(k*.897),h)
+    const tip=(r,h,l=0)=>point(.139+r*Math.cos(k*.897)+l*Math.sin(k*.897),y+r*Math.sin(k*.897)-l*Math.cos(k*.897),h)
     props.quad(tip(0,.096),tip(.027,.11,.011),tip(.068,.078),tip(.027,.11,-.011),'#44825c')
    }
   }
@@ -644,22 +680,24 @@ function wayside(terrain,center,forward,side,kind,sign){
    props.emit(corner(j),corner(j+1),peak,'#a9553a',.8+.14*j)
   }
   box(x-.032,y,.014,.005,.087,.098,wood)
+  terrain.motion('mill',point(x-.047,y,.092),forward,props=>{
   for(let k=0;k<4;k++){
    const a=.6+k*pi/2
    const blade=(r,v)=>point(x-.047,y+r*Math.cos(a)-v*Math.sin(a),.092+r*Math.sin(a)+v*Math.cos(a))
    props.quad(blade(0,-.002),blade(.081,-.002),blade(.081,.002),blade(0,.002),wood)
    props.quad(blade(.021,.002),blade(.081,.002),blade(.081,.019),blade(.027,.011),'#fff2ce')
   }
+  })
  }else if(kind==='market'){
-  for(let k=0;k<3;k++){
-   const y=.294+k*.058
-   box(.081,y,.012,.021,-.001,.006,wood)
-   for(const end of [-1,1])box(.09,y+.021*end,.001,.001,0,.018,wood)
+  for(let k=0;k<5;k++){
+   const y=.254+k*.033
+   box(.081,y,.012,.014,-.001,.006,wood)
+   for(const end of [-1,1])box(.09,y+.014*end,.001,.001,0,.018,wood)
    for(let n=0;n<6;n++){
-    const u=y-.024+n*.008
-    props.quad(point(.092,u,.018),point(.092,u+.008,.018),point(.06,u+.008,.014),point(.06,u,.014),
-     n%2?'#ffedc5':['#b74438','#47787f','#c18027'][k])
-    box(.08,u+.004,.007,.003,.006,.009,n%2?'#c26d39':'#acbb45')
+    const u=y-.015+n*.005
+    props.quad(point(.092,u,.018),point(.092,u+.005,.018),point(.06,u+.005,.014),point(.06,u,.014),
+     n%2?'#ffedc5':['#b74438','#47787f','#c18027'][k%3])
+    box(.08,u+.0025,.007,.002,.006,.009,n%2?'#c26d39':'#acbb45')
    }
   }
  }else{

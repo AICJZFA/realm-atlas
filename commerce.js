@@ -157,9 +157,9 @@ function routine(n,town,sim){
  const {day,weather,festival}=sim.calendar(),state=sim.league.resident(n.key)
  const {plots,plazas,axes}=town
  const select=(list,k)=>list[k%list.length]||plots[k%plots.length]
- const home=select(plots.filter(p=>!p.shop&&!p.keep),n.id)
- const work=select(plots.filter(p=>n.job==='巡城卫士'?p.keep:n.job==='铁匠'?p.band==='work':n.job.includes('师')?p.role==='academy':p.shop),n.id+3)
- const market=select(plots.filter(h=>h.shop),n.id+day)
+ const home=n.duty?.home||select(plots.filter(p=>!p.shop&&!p.keep),n.id)
+ const work=n.duty?.work||select(plots.filter(p=>n.job==='巡城卫士'?p.keep:n.job==='铁匠'?p.band==='work':n.job.includes('师')?p.role==='academy':p.shop),n.id+3)
+ const market=n.duty?.station||select(plots.filter(h=>h.shop),n.id+day)
  const square=plazas[n.id%plazas.length]||town.street(axes[0],.425)
  const stay=state.energy<30,food=state.hunger>50
  const office=stay?home:food?market:festival?square:work
@@ -170,11 +170,33 @@ function routine(n,town,sim){
   plan[k][1]=town.layout!=="radial"?plazas[(n.id+k)%plazas.length]:town.street(axes[(n.id+k)%axes.length],.425)
   plan[k][2]='巡逻'
  }
+ // A circuit between two actual frontages keeps the working day outdoors.
+ // Shift changes and sleeping still go through the indoor/stair path.
+ if(n.duty){
+  const a=work.front,b=n.duty.station.front
+  const job=({farm:'晾晒麦穗',port:'清点渔获',mine:'转运矿石',works:'检查炉温',fort:'巡视防线',academy:'收集星图',
+   pasture:'照料羊群',market:'整理摊位',inn:'接待旅客',oasis:'配制草药',lumber:'搬运原木'})[work.industry]
+  plan.length=0
+  plan.push([0,home,'休息'],[start,home,'出门'])
+  for(let k=0;k<2;k++){
+   const begin=k?815:start+35,end=k?1070:705
+   if(stay)plan.push([begin,home,'休养'])
+   else if(food)plan.push([begin,market,'买食物'])
+   else if(festival)plan.push([begin,work,festival])
+   else{
+    for(let m=0;m<8;m++)plan.push([begin+(end-begin)*m/8,[a,b,b,a][m%4],m%2?'值守':job])
+   }
+   plan.push([end,stay?home:a,k?'收工':'午休'])
+   if(!k)plan.push([746,home,'午餐'],[780,home,'返工'])
+  }
+  plan.push([1120,home,'休息'],[1440,home,'休息'])
+ }
  const time=sim.s.minutes%1440,i=plan.findIndex(x=>x[0]>time)
  const [from,a,label]=plan[i-1],[to,b]=plan[i]
  const key=[day,i,stay,food].join('/')
  // Actor paths carry relative Z. A citizen never changes the player's active floor.
  function indoors(h){
+  if(!h.p&&n.duty)return [h.clone().setZ(0)]
   if(!h.p)return [h.clone().setZ(0).add(V(.009*(n.id%3-1),.008*(Math.floor(n.id/3)%3-1),0))]
   const level=h.floors>1&&h!==market?1+n.id%(h.floors-1):0
   const at=(x,y,k)=>h.p(x*h.w,y*h.b,0).setZ(k*(h.loft?.top||0))
@@ -209,7 +231,7 @@ function routine(n,town,sim){
   if(pos.z<.001&&Math.abs(q.x)<.014&&Math.abs(q.y-h.b)<.028)door=h
  }
  const floor=house?.loft?Math.round(pos.z/house.loft.top):0
- return {label,home,work,house,floor,door,pos,walk:length>0,angle:Math.atan2(v.x-w.x,w.y-v.y),location:house?house.name+' · '+(floor+1)+' 层':(length?'街道':n.job==='巡城卫士'?'城门':'广场')}
+ return {label,home,work,house,floor,door,pos,walk:length>0,angle:Math.atan2(v.x-w.x,w.y-v.y),location:house?house.name+' · '+(floor+1)+' 层':n.duty?work.zone:(length?'街道':n.job==='巡城卫士'?'城门':'广场')}
 }
 
 function freightRoutes(sites,layout,tiles,plan){

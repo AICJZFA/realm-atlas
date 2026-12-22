@@ -42,7 +42,7 @@ function realmLife(scene,map,model,hardware){
   for(const item of items){
    const button=document.createElement('button')
    button.className=item.kind==='npc'?'citizen':'dwelling'
-   button.textContent=(item.kind==='npc'?'◆ ':'⌂ ')+item.name
+   button.textContent=(item.kind==='npc'?'◆ '+(item.duty?item.job+' · ':''):'⌂ ')+item.name
    button.onclick=()=>api.choose(item)
    item.label=button;labels.append(button)
   }
@@ -119,7 +119,21 @@ function realmLife(scene,map,model,hardware){
   text('strong',n.name+'　／　'+n.job)
   text('small','好感 '+trust+'　金铢 '+story.gold+'　月草 '+story.herbs)
   const lines={'巡城卫士':'城门外有狼群。夜里沿着灯火走，别独自穿林。','炼金师':'月草要在露水干透前研碎，药性才留得住。','商旅':'我带来了北方的月草。法师们最近都在收购它。','吟游诗人':'你听过银鹿王的歌吗？他拿一柄断剑换回了春天。','信使':'这一袋封蜡信，要赶在钟声响起前送到。','林地法师':'山上的雪融了，古树正在醒来。','铁匠':'星铁要淬三次火，剑刃才能承受附魔。','牧羊人':'小羊总爱钻进庄园的麦田。','管家':'领主正在议事，访客可以在大厅等候。','店主':'欢迎到访，炉火边还有空位。'}
-  text('p',msg||lines[n.job])
+  const stock=sim.league.towns.get(patch.id)?.data.stock
+  text('p',msg||(n.duty?'我在'+n.duty.work.zone+'当'+n.job+'，收工后就回'+n.duty.home.name.split(' · ').at(-1)+'。':lines[n.job])||'欢迎，旅人。')
+  if(n.duty&&stock){
+   const order=sim.order(patch.id,n)
+   if(order){
+    const item=Seasons.names[order.id]
+    text('small','今日收购 · '+item+' × 1　随身 '+sim.count(order.id)+' 份')
+    option('交付'+item+' · 得 '+order.reward+' 金铢',()=>talk(n,order.deliver()?'来得正好！收下这 '+order.reward+' 枚金铢吧。':'交付失败，请检查行囊和收购时间。'))
+   }else if(sim.s.events?.[key]===sim.calendar().day)text('small','今日收购已完成')
+   const id=n.product,name=Seasons.names[id]
+   text('small',name+' · 城镇库存 '+stock[id]+' 份')
+   if(sim.calendar().open&&stock[id]>0)option('购买'+name+' · '+sim.price(patch.id,id,true)+' 金铢',()=>{
+    talk(n,sim.trade(patch.id,id,true)?'收好啦，这份'+name+'归你了。':'交易未完成，请检查金铢和库存。')
+   })
+  }
   if(story.task)text('small','委托　为 '+story.task.name+' 送去一束月草')
   if(trust>=3)text('p','老朋友，欢迎回来。'+(story.cleared.has(key)?'上次的月草帮了我大忙。':'每季第七日，城里有节庆赠礼。'))
   if(n.key.includes('/citizen/')){
@@ -128,13 +142,13 @@ function realmLife(scene,map,model,hardware){
    if(story.bread&&r.hunger)option('分享面包',()=>{if(sim.change({bread:1})){r.hunger=Math.max(0,r.hunger-45);story.trust.set(key,trust+1)}talk(n,'谢谢你，正好有点饿。')})
   }
   if(!trust)option('自我介绍',()=>{story.trust.set(key,1);talk(n,'很高兴认识你，旅人。我会记住你的名字。')})
-  option('打听消息',()=>talk(n,'沿环路找商旅可以买到月草。俯视地图时，点选屋名可以走到门前。'))
+  option('打听消息',()=>talk(n,n.duty?'每天早上七点到晚上八点可以来做买卖。赶上午休，我会回家吃饭。':'沿环路找商旅可以买到月草。俯视地图时，点选屋名可以走到门前。'))
   const date=sim.calendar()
   text('small',(n.activity||'接待访客')+'　'+date.title+(sim.s.gifts[key]===date.day?'　今日已送礼':''))
   if(sim.s.gifts[key]!==date.day)for(const id of ['bread','herbs','wool'])if(sim.count(id)){
    option('赠送'+Seasons.names[id],()=>talk(n,sim.gift(n,id)?'谢谢，我会记住这份心意。':'今天已经收到过礼物了。'))
   }
-  if(['商旅','炼金师','店主'].includes(n.job)){
+  if(!n.duty&&['商旅','炼金师','店主'].includes(n.job)){
    if(date.open){
     for(const id of Object.keys(Seasons.prices).filter(id=>sim.league.towns.get(patch.id)?.data.stock[id]!==0)){
      const price=sim.price(patch.id,id,true)
@@ -145,7 +159,7 @@ function realmLife(scene,map,model,hardware){
     }
    }else text('p','今天打烊了，明早七点再来吧。')
   }
-  if(!story.task&&!story.cleared.has(key))option('接受委托',()=>{
+  if(!n.duty&&!story.task&&!story.cleared.has(key))option('接受委托',()=>{
    story.task={key,name:n.name};talk(n,'请替我带来一束月草。我愿意付八枚金铢。')
   })
   if(story.task?.key===key)option('交付月草',()=>{
@@ -170,7 +184,7 @@ function realmLife(scene,map,model,hardware){
   if(day!==date.day||map.pending||Object.keys(sim.s.farms).length){farms.update(sim);day=date.day}
   const town=patch.terrain.town
   near=null
-  let closest,entered
+  let closest,entered=null
   const q=town&&patch.frame.toLocal(p.x,p.y)
   if(town)for(const n of items){
    if(n.kind==='house'){
@@ -300,6 +314,7 @@ function realmLife(scene,map,model,hardware){
   exert(d){story.energy=Math.max(0,story.energy-d*(sim.s.equipped==='rune'?.32:.68))},
   get rested(){return story.energy>0},
   get inside(){return inside},get talking(){return !!active},get busy(){return !active||active==='chest'},
+  get elapsed(){return elapsed},
   get daylight(){return .18+.82*clamp(Math.sin((sim.s.minutes%1440-360)*pi/720)+.21,0,1)},
   get weather(){return sim.calendar().weather},get farm(){return sim.s.farms[patch.id]},
   dispose(){freight.dispose();farms.dispose();window.removeEventListener('pagehide',persist);close();labels.replaceChildren();prompt.hidden=true}}

@@ -274,6 +274,20 @@ function borough(ctx){
   const id=site.tileId*31+k
   locals.push({kind:'npc',key:site.tileId+'/citizen/'+k,id,name:['艾琳','洛恩','芙蕾','塞拉','罗兰','诺尔','伊莎','莱奥','希尔','米拉','奥瑞','卡尔','塔莎','芬恩','雅拉','尤恩','薇拉','戴恩'][k],job:jobs[k%8],a:axes[0]+tau*k/(rank*3+3),d:city&&k%3===2?.65:.425})
  }
+ // Stable local households. Each foreman lives on the same estate as
+ // their workbench, even when a different district loads first.
+ const given=['安娜','维克','黎娅','汤姆','梅芙','加恩','艾德','希娜','赛恩','露卡','莉塔','兰斯']
+ for(const work of plots.filter(h=>h.industry)){
+  const address=work.slot.split('/').slice(0,3).join('/')+'/'
+  const crew=plots.filter(h=>h!==work&&h.slot.startsWith(address))
+  if(!crew.length)continue
+  const id=hash32(site.tileId*977+work.index)
+  const home=crew.find(h=>/宿舍|农舍|旅舍|民居|卫兵营/.test(h.name))||crew.at(-1)
+  const station=crew.find(h=>h!==home)||home
+  const [,job,product]=estates[work.industry]
+  locals.push({kind:'npc',key:site.tileId+'/guild/'+address+work.industry,id,
+   name:given[id%given.length],job,product,duty:{home,work,station},a:work.a,d:0})
+ }
  function walls(x,y,margin=.002){
   for(const house of plots){
    if(Math.abs(x-house.center.x)>.10+margin||Math.abs(y-house.center.y)>.10+margin)continue
@@ -653,6 +667,31 @@ function quarterStreets(ctx,layout,angle,z,lane,plazas,roll){
       if(k%2===0)ctx.post(edge(nodes[next]),.0025,.001,.014,'#6c412d',.0025,5)
      }
     }
+    if(!bridge&&!rural&&order<2){
+     const tangent=b.clone().sub(a).normalize(),normal=V(-tangent.y,tangent.x)
+     const stone=(u,d)=>nodes[last].clone().lerp(nodes[next],u).addScaledVector(normal,d).setZ(z+(order===0?.00285:.00224))
+     for(const sign of [-1,1]){
+      const curb=width*sign,inside=(width-.004)*sign
+      strip(stone(0,curb),stone(1,curb),.0027,order===0?.0029:.0023,'#987e65',false)
+      for(let i=0;i<3;i++){
+       const l=i/3+.016,r=(i+1)/3-.016
+       props.quad(stone(l,inside),stone(r,inside),stone(r,curb),stone(l,curb),i===1?'#ccb699':'#ead1ab')
+      }
+     }
+     if(order===0&&k%5===1&&length>.18){
+      const hook=(s,h)=>stone(.5,s*(width+.006)).add(V(0,0,h))
+      for(const s of [-1,1]){
+       ctx.post(hook(s,0),.0012,-.003,.055,'#674330',.0009,5)
+       ctx.post(hook(s,0),.002,.055,.005,'#efb743',0,5)
+      }
+      const cord=(v,h)=>hook(v,.048+.007*v*v+h)
+      for(let i=-4;i<=4;i++){
+       const v=i/4.5
+       props.quad(cord(v-.112,0),cord(v+.112,0),cord(v+.112,.0008),cord(v-.112,.0008),'#6b4a39')
+       props.emit(cord(v-.093,0),cord(v+.093,0),cord(v,-.011),['#b34032','#f6bc53','#237877'][(i+k+6)%3])
+      }
+     }
+    }
     const color=bridge?k%2?'#b9804e':'#c99157':order===0||order===3?'#efcf92':rural?'#d7b779':'#dfbf92'
     strip(nodes[last],nodes[next],width,order===3?.003:order===0?.0026:.002,color,true)
     edges.push([last,next]);last=next
@@ -748,7 +787,7 @@ function quarterStreets(ctx,layout,angle,z,lane,plazas,roll){
    if(!floor||Math.abs(floor.z-z)>.003)continue
    trees.push(p)
    ctx.post(p,.004,-.003,size*1.4,'#744b30',.004,5)
-   const color=['#386645','#587e42','#81a54c','#457848'][k%4]
+   const color=ctx.t===SNOW?'#4e7170':ctx.t===SAND?'#719348':['#386645','#587e42','#81a54c','#457848'][k%4]
    ctx.post(p,size*.73,size*.77,size*.47,color,size,7)
    ctx.post(p,size,size*1.24,size*.75,color,size*.38,7)
   }

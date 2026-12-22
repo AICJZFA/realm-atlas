@@ -435,6 +435,29 @@ test('Resource allocation follows real neighbours and keeps civic doors usable',
   }
  }
  }
+ const sim=towns(Realm.decode()),routine=run('routine')
+ const workers=t.town.locals.filter(n=>n.duty)
+ assert.equal(workers.length,t.town.plots.filter(h=>h.industry).length)
+ assert.equal(new Set(workers.map(n=>n.key)).size,workers.length)
+ for(const n of workers){
+  const {home,work}=n.duty
+  assert.equal(home.zone,work.zone)
+  sim.s.minutes=180
+  assert.equal(routine(n,t.town,sim).house,home)
+  let walking=0
+  for(let time=495;time<=690;time+=4){
+   sim.s.minutes=time
+   const action=routine(n,t.town,sim)
+   assert.ok(Number.isFinite(action.pos.x)&&!action.house,n.job)
+   assert.ok(!t.town.walls(action.pos.x,action.pos.y),n.job)
+   if(action.walk)walking++
+  }
+  assert.ok(walking,n.job)
+ }
+ const rigs=t.moving.rigs
+ for(const kind of ['boat','cart','hoist'])assert.ok(rigs.some(r=>r.kind===kind))
+ assert.equal(rigs.at(-1).end,t.moving.pos.length)
+ assert.ok(t.moving.pos.every(Number.isFinite))
  const pier=t.places.find(p=>p.kind==='pier').point
  assert.ok(pier.distanceTo(t.places.find(p=>p.kind==='port').point)<.7)
  assert.ok(t.footing(pier.x,pier.y).road)
@@ -452,4 +475,31 @@ test('Iron production requires fuel and ore and prosperity survives saving',()=>
  assert.equal(data.stock.iron,2)
  assert.equal(data.stock.ore,1)
  assert.equal(JSON.parse(JSON.stringify(data)).prosperity,2)
+})
+
+test('Guild deliveries consume real inventory and town funds once per day across saves',()=>{
+ const npc={key:'0/guild/farm',duty:{work:{industry:'farm'}}}
+ const story=Realm.decode(),sim=towns(story)
+ const ledger=sim.league.towns.get(0).data
+ const funds=ledger.fund,gold=story.gold,seeds=sim.count('seed'),stock=ledger.stock.seed
+ const order=sim.order(0,npc)
+ assert.equal(order.id,'seed')
+ assert.ok(order.deliver())
+ assert.equal(order.deliver(),false)
+ assert.equal(sim.count('seed'),seeds-1)
+ assert.equal(story.gold,gold+order.reward)
+ assert.equal(story.trust.get(npc.key),1)
+ assert.equal(ledger.stock.seed,stock+1)
+ assert.equal(ledger.fund,funds-order.reward)
+ const restored=towns(Realm.decode(JSON.parse(Realm.encode(story))))
+ assert.equal(restored.order(0,npc),null)
+ restored.advance(1440)
+ const next=restored.order(0,npc)
+ assert.ok(next)
+ assert.ok(restored.change({seed:restored.count('seed')}))
+ const balance=restored.count('gold')
+ assert.equal(next.deliver(),false)
+ assert.equal(restored.count('gold'),balance)
+ restored.advance(800)
+ assert.equal(restored.order(0,npc),null)
 })

@@ -96,6 +96,36 @@ function timberHouse({industry,p,w,b,h,keep,d,role,profile,band,loft,entrance:{h
     }
    }
   }
+  // A clear strip on either side of the hinge separates door traffic
+  // from window boxes, hanging lanterns and merchants' colours.
+  if(!keep&&!fort&&!academy){
+   const accent=['#9d3640','#257879','#4f5493','#db8e34','#4e8148'][token%5]
+   const x=w-.005
+   const lamp=p(x,b+.006,0)
+   quad(p(x,b,.021),p(x,b+.009,.021),p(x,b+.009,.023),p(x,b,.023),timber)
+   post(lamp,.003,.013,.007,'#ffca59',.0025,5)
+   post(lamp,.0036,.02,.002,timber,.001,5)
+   post(lamp,.002,.012,.001,timber,.003,5)
+   if(!shop){
+    for(const sign of [-1,1]){
+     const c=sign*w*.61
+     panel(c-.009,c+.009,.004,.009,timber,b+.005)
+     quad(p(c-.009,b,.009),p(c+.009,b,.009),p(c+.009,b+.005,.009),p(c-.009,b+.005,.009),'#4d7739')
+     for(let i=-1;i<=1;i++)post(p(c+i*.005,b+.004,0),.0026,.009,.002+i*.0004,
+      ice?'#dbe8eb':i===0?accent:'#e9b955',.0013,4)
+    }
+   }
+   if(h>.041){
+    const side=sign=>p(-x,b+.012+sign*.008,h-.009)
+    const tip=p(-x,b+.012,h-.034)
+    quad(p(-x,b,h-.011),p(-x,b+.022,h-.011),p(-x,b+.022,h-.009),p(-x,b,h-.009),timber)
+    props.emit(side(-1),side(1),tip,accent)
+    for(const s of [-1,1]){
+     const gem=(d,z)=>p(-x+s*.0003,b+.012+d,h+z)
+     quad(gem(0,-.012),gem(.003,-.017),gem(0,-.023),gem(-.003,-.017),'#ffdc87')
+    }
+   }
+  }
   for(let l=.024;l<h;l+=.024)panel(-w,w,l,l+.003,timber)
   for(const x of [-.012,.012])panel(x-.001,x+.001,0,.024,timber,b+.001)
   panel(-.013,.013,height,.025,timber,b+.001)
@@ -172,15 +202,27 @@ function realmActors(model,room){
  function person(n,group){
   const actor=new T.Group()
   group.add(actor)
-  const dye=['#416483','#843548','#357062','#7c507b','#aa6637','#434979'][n.id%6]
+  const craft=n.duty?.work.industry
+  const dye=({port:'#245675',mine:'#7a5040',farm:'#567047',fort:'#48485c',academy:'#543587',works:'#8b4133'})[craft]||['#416483','#843548','#357062','#7c507b','#aa6637','#434979'][n.id%6]
   model(actor,(s,box)=>{
    const b=(x,y,z,w,d,h,col)=>box(x,y,w,d,z,h,col)
    s(0,0,.022,.015,.022,.034,dye,7,.69)
    s(0,0,.017,.013,.037,.004,'#52372c')
    s(0,0,.011,.01,.056,.018,'#e7b285')
    s(0,0,.014,.014,.07,.009,'#563832')
-   s(0,0,.019,.018,.075,.004,dye)
-   s(0,0,.014,.013,.078,n.job.includes('师')?.028:.009,dye,7,.1)
+   const farmer=craft==='farm'||craft==='pasture',metal=craft==='mine'||craft==='works'||craft==='fort'
+   const hat=farmer?'#deb05c':metal?'#66717a':dye
+   s(0,0,farmer?.026:.019,farmer?.025:.018,.075,.004,hat)
+   if(metal){
+    b(0,.015,.078,.008,.005,.008,'#ffcc68')
+    b(0,.016,.044,.019,.005,.017,'#463323')
+   }
+   if(craft){
+    s(0,0,.015,.014,.05,.005,farmer?'#b44035':'#eac370',7,.82)
+    b(0,-.018,.028,.023,.012,.022,'#784029')
+    b(0,-.018,.047,.027,.014,.005,'#bc9053')
+   }
+   s(0,0,.014,.013,.078,n.job.includes('师')?.028:.009,hat,7,metal?.63:.1)
    for(const sign of [-1,1]){
     b(sign*.005,.01,.065,.002,.002,.002,'#322425')
     b(sign*.017,0,.027,.007,.011,.026,dye)

@@ -79,6 +79,27 @@ const Seasons=(()=>{
    const base=prices[id]*(league?.factor(tile,id)??1)*(.9+hash32(seed^tile^season^id.length)%24/100+demand)
    return Math.max(1,Math.round(base*(buy?1:festival?.9:.67)))
   }
+  // Daily supply requests draw from the same treasury as town trading.
+  function order(tile,n){
+   const need={farm:'seed',pasture:'wheat',mine:'wood',works:'ore',academy:'herbs',
+    inn:'fish',fort:'iron',oasis:'bulb',market:'wool',port:'wood',lumber:'bread'}
+   const industry=n.duty?.work.industry,id=need[industry],ledger=league?.towns.get(tile)?.data
+   const {day,open}=calendar()
+   if(!ledger||!id||!open||s.events?.[n.key]===day||ledger.stock[id]>=64)return null
+   const reward=price(tile,id,true)+2
+   if(ledger.fund<reward)return null
+   return {id,reward,deliver(){
+    const now=calendar()
+    if(day!==now.day||!now.open||s.events?.[n.key]===day||ledger.fund<reward||ledger.stock[id]>=64)return false
+    if(!change({[id]:1},{gold:reward}))return false
+    ledger.stock[id]++
+    ledger.fund-=reward
+    s.events??={}
+    s.events[n.key]=day
+    story.trust.set(n.key,(story.trust.get(n.key)||0)+1)
+    return true
+   }}
+  }
   function trade(tile,id,buy){
    if(!calendar().open||!Object.hasOwn(prices,id))return false
    const coin={gold:price(tile,id,buy)},item={[id]:1}
@@ -156,7 +177,7 @@ const Seasons=(()=>{
    const angle=patrol?n.a+phase*pi/120:a+delta*part+.045*((n.id%5)-2)
    return {angle,walk:patrol||Math.abs(delta)>.001,reverse:!patrol&&delta<0,label:patrol?'巡逻':label,hour}
   }
-  return {get league(){return league},set league(value){league=value},s,calendar,count,change,advance,store,work,trade,price,gift,gather,settle,tend,schedule}
+  return {get league(){return league},set league(value){league=value},s,calendar,count,change,advance,store,work,trade,price,order,gift,gather,settle,tend,schedule}
  }
  return {create,names,prices,crops,recipes}
 })()
