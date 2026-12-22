@@ -65,10 +65,13 @@ const survey=(()=>{
   control('显示准星','mark')
   control('显示小地图','mini')
   el(panel,'p','','默认移动鼠标环视，单击画面可锁定指针。启用点击移动后，左键选目的地，拖动转向。')
-  el(panel,'small','','WASD 移动　Shift 奔跑　V 人称　L 鼠标　E 或右键 互动　1–9 选物　F 使用　B 行囊　M 地图　空格 俯视　G 世界地图　C 角色　Q 攻击　R 霜火　H 饮水')
+  el(panel,'small','','WASD 移动　Shift 奔跑　V 人称　L 鼠标　E 或右键 互动　1–9 选物　F 使用　B 行囊　M 地图　空格 俯视　G 世界地图　C 角色　Q 攻击　Z 格挡　X 闪避　R 霜火　H 饮水')
   button(panel,'返回旅途',()=>{free=false;dismiss()})
   button(panel,'世界地图',worldView)
  }
+ $('#dodgeKey').onclick=dodge
+ $('#guardKey').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);keys.add('KeyZ')}
+ $('#guardKey').onlostpointercapture=()=>keys.delete('KeyZ')
  $('#swingKey').onclick=()=>local.life.hero.strike(false,camera)
  $('#spellKey').onclick=()=>local.life.hero.strike(true,camera)
  $('#heroKey').onclick=()=>sheet('ranger')
@@ -90,9 +93,6 @@ const survey=(()=>{
   const heading=((Math.round(-yaw*180/pi)%360)+360)%360
   const dirs=['北','东北','东','东南','南','西南','西','西北']
   $('#bearing span').textContent=dirs[Math.round(heading/45)%8]+'　'+String(heading).padStart(3,'0')+'°'
-  const blade=$('#handBlade')
-  blade.style.display=first&&life.hero.r.blade?'block':'none'
-  blade.style.transform='rotate('+(-22-life.hero.swing*50)+'deg)'
   life.hero.draw()
   life.pack.draw()
   if(zoom<.38)atlas.tick(local.map.current,p,yaw,life.people)
@@ -257,7 +257,7 @@ const survey=(()=>{
  function stopTravel(){
   releaseStick()
   go=null;route=[];destination=null;keys.clear()
-  if(local)local.life.target=null
+  if(local){local.life.target=null;local.life.hero.block(false)}
  }
  function bindLife(){
   stopTravel()
@@ -281,7 +281,7 @@ const survey=(()=>{
    stage.focus({preventScroll:true});stopTravel()
    p.copy(target);local.map.advance(p)
    const aim=frame.toWorld(q.x-.05*Math.sin(place.heading),q.y+.05*Math.cos(place.heading))
-   yaw=facing=Math.atan2(p.x-aim.x,aim.y-p.y);pitch=.18
+   yaw=facing=Math.atan2(p.x-aim.x,aim.y-p.y);pitch=.125
    goal=outward=0;lastTap=null;start()
   }
   life.choose=item=>{
@@ -418,11 +418,22 @@ const survey=(()=>{
   if(engine)engine.shadowMap.enabled=false
   render(src.scene,fly,src.visibleParts)
  }
+ const evadeDir=V()
+ function dodge(){
+  if(!walkView()||!local.life.hero.dodge())return
+  const x=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))+sx
+  const y=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))+sy
+  evadeDir.set(x,y||(!x?-1:0),0).normalize().applyAxisAngle(V(0,0,1),yaw)
+  route=[];go=destination=local.life.target=null
+ }
  function move(dt){
   const dx=sx+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)
   const dy=sy+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)
   const angle=yaw*(1-smooth((zoom-.62)/.38))
   const delta=V(dx*Math.cos(angle)-dy*Math.sin(angle),dx*Math.sin(angle)+dy*Math.cos(angle))
+  const hero=local.life.hero
+  hero.block(keys.has('KeyZ'))
+  if(hero.dodging)delta.copy(evadeDir)
   if(dx||dy){route=[];go=destination=local.life.target=null}
   if(go){
    delta.copy(go).sub(p).setZ(0)
@@ -436,7 +447,7 @@ const survey=(()=>{
   moving=false
   if(delta.lengthSq()>0){
    const running=destination||local.life.rested&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||finger!==null&&runButton.getAttribute('aria-pressed')==='true')
-   const stride=Math.min(go?delta.length():Infinity,dt*local.life.hero.pace*(local.life.inside?.17:running?.89:.32))
+   const stride=Math.min(go?delta.length():Infinity,dt*(hero.dodging?.56:hero.pace*(hero.defending?.46:1)*(local.life.inside?.17:running?.89:.32)))
    delta.normalize().multiplyScalar(stride)
    facing=Math.atan2(-delta.x,delta.y)
    const alternatives=[[delta.x,delta.y],[delta.x,0],[0,delta.y]]
@@ -450,7 +461,7 @@ const survey=(()=>{
     let obstruction=local.life.obstructs(p.x,p.y,X,Y)
     for(let k=1;k<=parts;k++)if(local.map.blocked(p.x+x*k/parts,p.y+y*k/parts)){obstruction=true;break}
     if(obstruction)continue
-    if(running&&!destination&&!local.life.inside)local.life.exert(Math.hypot(x,y))
+    if(!hero.dodging&&running&&!destination&&!local.life.inside)local.life.exert(Math.hypot(x,y))
     p.x+=x;p.y+=y;step+=Math.hypot(x,y)*64;moving=true;break
    }
    if(!moving){go=destination=local.life.target=null;route=[]}
@@ -492,7 +503,7 @@ const survey=(()=>{
   const target=V(p.x,p.y,height+.084)
   const scale=map.current.source.scale
   const full=Math.min(5.32,5.32/camera.aspect,Math.max(3.11,2.48/camera.aspect))*walkScale
-  let dist=.363*Math.pow(full/.363,z),elev=mix(pitch,pi/2,smooth(z))
+  let dist=.526*Math.pow(full/.526,z),elev=mix(pitch,pi/2,smooth(z))
   if(z>.63)dist=Math.max(dist,mix(1.36,full,smooth((z-.63)/.37)))
   // Give streets room in the middle of the gesture. The final part
   // pulls back over the entire countryside without changing scenes.
@@ -563,6 +574,7 @@ const survey=(()=>{
   camera.rotation.set(pi/2-elev,0,az,'ZXY')
   local.pose(p,facing,step,moving,close)
   local.actor.visible=dist>.082
+  local.hands(camera,eye>.95,step,moving)
   local.clearView(camera,z<.56)
   box.style.setProperty('--sky',close)
   if(engine){
@@ -716,6 +728,8 @@ const survey=(()=>{
    return
   }
   if(local.life.talking)return
+  if(walkView()&&e.code==='KeyX'){dodge();return}
+  if(walkView()&&e.code==='KeyZ'){keys.add('KeyZ');return}
   if(walkView()&&['KeyQ','KeyR'].includes(e.code)){local.life.hero.strike(e.code==='KeyR',camera);return}
   if(walkView()&&e.code==='KeyH'){local.life.hero.drink();return}
   if(e.code==='KeyG'){worldView();return}

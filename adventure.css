@@ -158,7 +158,6 @@ kbd{font:14px Georgia;border:1px solid #b5a480;color:#ffe5a9;padding:3px 5px}
 }
 
 
-#handBlade{position:absolute;height:38vh;right:13%;bottom:-4vh;transform-origin:50% 84%;filter:drop-shadow(1px 2px 3px #392a2066);display:none}
 #combatKeys{display:none}
 @media(pointer:coarse){#combatKeys{position:absolute;right:3vw;bottom:192px;display:flex;gap:6px}#combatKeys button{background:#172628de;border:1px solid var(--gold);padding:9px}}
 

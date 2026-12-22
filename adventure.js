@@ -174,6 +174,7 @@ function travelAtlas(records){
   }
   const paths=[]
   for(const line of t.routes||[])paths.push(line.map(xy))
+  if(t.campTrail)paths.push(t.campTrail.map(xy))
   const graph=t.town?.network
   graph?.edges.forEach((links,i)=>{for(const [j] of links)if(i<j)paths.push([xy(graph.nodes[i]),xy(graph.nodes[j])])})
   const lots=(t.town?.plots||[]).map(h=>({name:h.name,keep:h.keep,shop:h.shop,pt:xy(h.center),

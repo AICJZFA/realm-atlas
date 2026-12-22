@@ -26,6 +26,21 @@ function wildLife(group,model,sim,point,person,hero){
   const cold=patch.terrain.t===SNOW
   const coat=wolf?'#58616b':cold?'#e0c6a1':['#aa6233','#d99556','#996143'][i%3]
   model(root,(s,b)=>{
+   if(wolf){
+    s(0,.022,.026,.049,.038,.039,'#3f5061',9,.71)
+    s(0,.034,.024,.022,.052,.031,'#7d8994',7,.67)
+    s(0,-.02,.021,.037,.035,.032,'#576574',8,.9)
+    s(0,.059,.019,.024,.066,.028,'#526273',7,.79)
+    s(0,.078,.012,.014,.067,.013,'#d4cdbb',6,.7)
+    b(0,.089,.012,.009,.076,.007,'#231e25')
+    for(const side of [-1,1]){
+     s(.013*side,.051,.008,.01,.089,.019,'#364152',5,.05)
+     b(.011*side,.077,.005,.004,.083,.004,'#ffbd43')
+     s(.01*side,.058,.01,.013,.059,.013,'#c3c5b9',6,.68)
+    }
+    for(let i=0;i<5;i++)s(0,-.051-i*.009,.01,.011,.048-i*.006,.014,i===4?'#e4dbcb':'#485569',6)
+    return
+   }
    b(0,0,.041,.089,.036,.036,coat)
    b(0,-.041,.03,.012,.045,.021,'#fce6bd')
    b(0,.039,.025,.026,.05,wolf?.025:.051,coat)
@@ -44,7 +59,10 @@ function wildLife(group,model,sim,point,person,hero){
   })
   const legs=[]
   for(const a of [-1,1])for(const b of [-1,1]){
-   const leg=model(root,(_,box)=>box(0,0,.009,.01,-.041,.042,'#513929'))
+   const leg=model(root,(s,box)=>{
+    s(0,0,.005,.005,-.039,.046,wolf?'#343944':'#513929',6,1.6)
+    box(0,.003,.012,.018,-.041,.008,wolf?'#242832':'#3b2824')
+   })
    leg.position.set(a*.014,b*.029,.041)
    legs.push(leg)
   }
@@ -82,13 +100,14 @@ function wildLife(group,model,sim,point,person,hero){
      }
     }
    })
+   if(node.id==='wood')obj.scale.setScalar(.23)
    return {obj,node}
   })
   lights=[]
   if(habitat)for(let i=0;i<22;i++)lights.push(model(group,s=>s(0,0,.008,.008,0,.013,i%3?'#afffeb':'#fff19b',5,.4)))
   if(camp){
    glow=model(group,s=>{
-    for(let i=0;i<8;i++)s(.047*Math.cos(i*2.4),.047*Math.sin(i*2.4),.061,.061,0,.13+.06*Math.cos(i),i%2?'#ff6723':'#ffd44d',5,0)
+    for(let i=0;i<12;i++)s(.026*Math.cos(i*2.4),.026*Math.sin(i*2.4),.018,.018,.009,.04+.019*Math.cos(i),i%2?'#ff6723':'#ffd44d',5,0)
    })
   }
  }
@@ -134,13 +153,17 @@ function wildLife(group,model,sim,point,person,hero){
    light.visible=visible
    if(visible)locate(light,x+.13*Math.cos(i+time*.26),y+.145*Math.sin(i*6.7+time*.36),.026+.017*Math.sin(time*2+i))
   }
+  function face(a,dx,dy){
+   const v=patch.frame.toWorld(x+a.x+dx,y+a.y+dy)
+   a.root.rotation.z=Math.atan2(a.root.position.x-v.x,v.y-a.root.position.y)
+  }
   function move(a,dx,dy,speed){
    const d=Math.hypot(dx,dy)||1,m=Math.min(d,speed*dt)
    let X=a.x+dx*m/d,Y=a.y+dy*m/d
    const r=Math.max(1,Math.hypot(X,Y)/.156)
    a.x=X/r;a.y=Y/r
    locate(a.root,x+a.x,y+a.y)
-   a.root.rotation.z=Math.atan2(-dx,dy)
+   face(a,dx,dy)
    a.legs.forEach((leg,i)=>leg.rotation.x=Math.sin(time*10)*.52*(i===0||i===3?1:-1)*Math.min(1,m*2000))
   }
   const night=date.hour<7||date.hour>=18
@@ -152,7 +175,11 @@ function wildLife(group,model,sim,point,person,hero){
    if(!hunter.hp)hunter.hp=75
    const dx=q.x-x-hunter.x,dy=q.y-y-hunter.y,d=Math.hypot(dx,dy)
    if(playing&&d<.32){
-    if(d*parcelRadiusM>1.95)move(hunter,dx,dy,Math.min(.115,8/parcelRadiusM))
+    locate(hunter.root,x+hunter.x,y+hunter.y)
+    face(hunter,dx,dy)
+    hunter.root.rotation.x=-.11*Math.sin(time*5)
+    if(d*parcelRadiusM>1.95)move(hunter,dx,dy,Math.min(.115,8/parcelRadiusM,(d-1.95/parcelRadiusM)/(dt||1)))
+    else hunter.legs.forEach(leg=>leg.rotation.x=0)
     hero.engage(hunter,patch.id,d*parcelRadiusM,dt)
    }else if(chase){
     const dx=target.x-hunter.x,dy=target.y-hunter.y

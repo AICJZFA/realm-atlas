@@ -3,6 +3,7 @@
 function ranger(sim,story,persist){
  const s=sim.s
  const r=s.ranger??={hp:100,mp:100,food:100,water:100,flask:3,kills:0,blade:true,armor:false,rest:0,marked:{},seen:{}}
+ let guard=false,evade=0,recover=0,casting=false
  let cooldown=0,bite=0,enemy=null,flash=0,notice=0
  const weight=()=>Object.keys(Seasons.names).reduce((v,id)=>v+sim.count(id)*({wood:2,ore:3,iron:2,wool:.5,bread:.4,seed:.05,bulb:.1}[id]||.3),r.armor?6:0)
  function note(msg){
@@ -16,6 +17,7 @@ function ranger(sim,story,persist){
  }
  function tick(dt){
   enemy=null
+  evade=Math.max(0,evade-dt);recover=Math.max(0,recover-dt)
   cooldown=Math.max(0,cooldown-dt);bite=Math.max(0,bite-dt)
   flash=Math.max(0,flash-dt);notice=Math.max(0,notice-dt)
   if(!dt)return
@@ -28,7 +30,10 @@ function ranger(sim,story,persist){
  function engage(wolf,id,d,dt){
   if(d>62)return
   enemy={wolf,id,d}
-  if(dt&&d<2.4&&!bite){
+  if(dt&&d<2.4&&!bite&&!evade){
+   if(guard&&story.energy>=6){
+    story.energy-=6;bite=1.4;note('格挡 · 体力 −6');return
+   }
    bite=1.6;flash=.35
    r.hp=Math.max(0,r.hp-(r.armor?7:14))
    if(!r.hp){
@@ -41,7 +46,8 @@ function ranger(sim,story,persist){
   }
  }
  function strike(spell,camera){
-  if(cooldown)return
+  if(cooldown||evade||guard)return
+  casting=spell
   if(spell?r.mp<25:story.energy<4)return note(spell?'魔力不足':'体力不足')
   if(spell)r.mp-=25
   else story.energy-=4
@@ -99,7 +105,7 @@ function ranger(sim,story,persist){
    })
    else action(r.armor?'卸下锁甲':'穿上锁甲',()=>{r.armor=!r.armor})
    action('饮水 · '+r.flask+'/3',()=>{drink();return $('#battleNote').textContent})
-   el(body,'p','',msg||'左键或 Q 挥剑，R 施放霜火。锁甲抵挡一半伤害。靠近营火按 E 补满水囊。')
+   el(body,'p','',msg||'左键或 Q 挥剑，R 施放霜火，按住 Z 格挡，X 闪避。锁甲抵挡一半伤害。靠近营火按 E 补满水囊。')
    el(body,'small','','饰物与工具　'+(Seasons.names[s.equipped]||'未装备')+'　·　驱狼 '+r.kills+' 次')
    el(panel,'h3','','委托记录')
    el(panel,'p','',story.task?'交给 '+story.task.name+' 一束月草　·　地块 #'+(Number(story.task.key.split('/')[0])+1)+'　·　赏金 8 金铢':'暂无委托。向营地商旅打听消息。')
@@ -108,7 +114,16 @@ function ranger(sim,story,persist){
   }
   render()
  }
- return {get swing(){return Math.sin(Math.min(1,cooldown/.46)*Math.PI)},r,drink,tick,engage,strike,sheet,draw,get pace(){return (weight()>35?.68:1)*(r.food&&r.water?1:.75)}}
+ function dodge(){
+  if(recover||cooldown||story.energy<10)return false
+  guard=false;story.energy-=10;evade=.24;recover=1.1
+  return true
+ }
+ return {dodge,block(on){guard=on&&r.blade&&!cooldown&&!evade&&story.energy>=6},
+  get defending(){return guard},get dodging(){return evade>0},
+  get recoil(){return Math.sin(flash/.35*Math.PI)},
+  get cast(){return casting?Math.sin(cooldown/.85*Math.PI):0},
+  get swing(){return casting?0:Math.sin(cooldown/.46*Math.PI)},r,drink,tick,engage,strike,sheet,draw,get pace(){return (weight()>35?.68:1)*(r.food&&r.water?1:.75)}}
 }
 function portrait(seed,hero=false,blade=false,armor=false){
  const cloak=hero?'#23545a':['#813f35','#4a6864','#505476','#6f4a32'][seed%4]

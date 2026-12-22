@@ -3,6 +3,38 @@
 function surveyScene(src,civil){
  const scene=new T.Scene(),hardware=!!src.renderer
  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true})
+ // World-space grain keeps surfaces detailed at walking distance without texture assets.
+ if(hardware)material.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 vLand;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\n vLand=(modelMatrix*vec4(position,1.)).xyz;')
+  shader.fragmentShader=`varying vec3 vLand;
+  float fieldHash(vec2 p){
+   vec3 a=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
+   a+=dot(a,a.yzx+19.19);
+   return fract((a.x+a.y)*a.z);
+  }
+  float fieldNoise(vec2 p){
+   vec2 q=floor(p),u=fract(p);
+   u=u*u*(3.-2.*u);
+   return mix(mix(fieldHash(q),fieldHash(q+vec2(1,0)),u.x),
+    mix(fieldHash(q+vec2(0,1)),fieldHash(q+1.),u.x),u.y);
+  }
+  `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   vec2 uvLand=vLand.xy+vLand.z*vec2(.53,.94);
+   float fade=1.-smoothstep(1.6,6.,distance(cameraPosition,vLand));
+   float grain=fieldNoise(uvLand*6.)*.54+fieldNoise(uvLand*31.)*.30+fieldNoise(uvLand*190.)*.16;
+   diffuseColor.rgb*=1.+fade*(grain-.55)*.76;
+   vec3 slope=abs(normalize(cross(dFdx(vLand),dFdy(vLand))));
+   if(slope.z>.95 && diffuseColor.r>diffuseColor.g*1.48 && diffuseColor.g>diffuseColor.b*1.25){
+    vec2 p=uvLand*vec2(38.,65.);
+    p.x+=mod(floor(p.y),2.)*.5;
+    vec2 edge=abs(fract(p)-.5);
+    float edgeD=max(edge.x,edge.y);
+    float seam=smoothstep(.405,.5,edgeD);
+    diffuseColor.rgb*=1.-fade*(seam*.19+.12*fieldHash(floor(p)))* (1.-smoothstep(.12,.42,fwidth(p.y)));
+   }
+  `)
+ }
  function mesh(parent,data,shadow=true){
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(data.pos,3))
@@ -129,6 +161,7 @@ function surveyScene(src,civil){
    }
   }
  }
+ const horizon=hardware?daySky(scene):null
  const sky=new T.HemisphereLight(0xfff5dc,0xa3b6c8,1.94)
  sky.position.set(0,0,1)
  const sun=new T.DirectionalLight(0xffedcc,2.35)
@@ -189,13 +222,64 @@ function surveyScene(src,civil){
   box(0,-.172,.354,.096,.642,.076,'#d4b277')
   for(const x of [-.106,.106])box(x,-.172,.041,.108,.639,.086,brown)
  })
- const sword=group(body,.226,.033,.38)
- model(sword,(s,b)=>{
-  b(0,0,.044,.046,-.095,.18,brown)
-  b(0,0,.21,.045,.07,.04,brass)
-  s(0,0,.049,.023,.11,.39,'#c9ebf1',4,.75)
-  s(0,0,.037,.018,.5,.12,'#f2f3db',4,0)
+ // Both views use the same forged blade and grip profile, in hero-height units.
+ function weapon(parent){
+  const blade=group(parent)
+  model(blade,(s,b,tri)=>{
+   s(0,0,.024,.024,-.135,.22,'#3d2421')
+   for(let i=0;i<6;i++)s(0,0,.026,.026,-.11+i*.031,.008,'#a66737')
+   s(0,0,.041,.041,-.16,.048,brass,6,.75)
+   b(0,0,.25,.052,.074,.036,'#cb8739')
+   for(const k of [-1,1]){
+    b(k*.126,0,.036,.063,.064,.06,brass)
+    const a=[k*.047,0,.105],c=[k*.032,0,.54],tip=[0,0,.667]
+    for(const side of [-1,1]){
+     const u=[0,side*.019,.105],v=[0,side*.016,.54]
+     const col=k===side?'#ebf8fc':'#7fabc6'
+     tri(a,c,u,col);tri(u,c,v,col);tri(c,v,tip,col)
+     tri([0,side*.02,.136],[k*.009,side*.018,.179],[0,side*.019,.39],'#3f6979')
+    }
+   }
+   s(0,0,.057,.041,.06,.083,'#ffd06c',6,.5)
+   b(0,-.04,.039,.018,.073,.042,'#10a6a6')
+  })
+  return blade
+ }
+ const viewRig=group(scene),wrist=group(viewRig),held=weapon(wrist)
+ const turn=new T.Quaternion().setFromAxisAngle(V(1,0,0),-pi/2)
+ model(wrist,(s,b)=>{
+  b(0,-.023,.137,.133,-.072,.142,'#593422')
+  for(let i=0;i<4;i++)b(-.037,-.082,.09,.044,-.069+.032*i,.029,'#996040')
+  b(-.066,-.043,.047,.112,-.003,.049,'#bf8050')
  })
+ const sleeve=group(wrist,0,-.056,-.024)
+ sleeve.rotation.x=1.03
+ model(sleeve,s=>{
+  s(0,0,.126,.111,-.59,.34,coat,9,.86)
+  s(0,0,.11,.103,-.29,.255,'#693e2a',8,.76)
+  for(const z of [-.29,-.12,-.06])s(0,0,z<-.2?.117:.094,.098,z,.026,brass,8)
+ })
+ const castOrb=group(viewRig)
+ model(castOrb,s=>s(0,0,.077,.077,0,.125,'#93faff',7,.46))
+ viewRig.traverse(o=>{o.castShadow=false;o.receiveShadow=false})
+ function hands(camera,enabled,step,moving){
+  horizon?.update(camera,life.daylight,life.elapsed,life.weather)
+  viewRig.visible=enabled&&!raft.visible
+  if(!viewRig.visible)return
+  const hero=life.hero,hit=hero.recoil,attack=hero.swing,guard=Number(hero.defending)
+  viewRig.position.copy(camera.position)
+  viewRig.quaternion.copy(camera.quaternion).multiply(turn)
+  const size=Math.tan(camera.fov*pi/360)
+  viewRig.scale.set(.016*size,.016,.016*size)
+  const sway=moving?.031*Math.sin(step):.006*Math.sin(life.elapsed*2)
+  const side=Math.min(.60,camera.aspect*.68)
+  wrist.position.set(side*(1-attack*1.65-guard*.32)+sway,1+attack*.24,-.70+attack*.36+guard*.41+hit*.12+sway)
+  wrist.rotation.set(-.56-attack*.61+guard*.48,-.32+attack*1.45-guard*.85+hit*.31,.13*attack)
+  held.visible=hero.r.blade
+  castOrb.visible=hero.cast>0
+  castOrb.position.set(-.22*(1-hero.cast),1+hero.cast*1.4,-.36+hero.cast*.32)
+ }
+ const sword=weapon(body)
  const mail=group(body)
  model(mail,(s,b)=>{
   s(0,0,.198,.145,.442,.21,'#8297a0',10,1.04)
@@ -208,16 +292,21 @@ function surveyScene(src,civil){
  })
  for(const sign of [-1,1]){
   const arm=group(body,.183*sign,0,.631),leg=group(actor,.083*sign,0,.366)
-  limbs.push({arm,leg,sign})
+  const knee=group(leg,0,0,-.18)
+  limbs.push({arm,leg,knee,sign})
+  if(sign===1){arm.add(sword);sword.position.set(.044,.046,-.255)}
   model(arm,(s,box)=>{
    s(0,0,.061,.069,-.222,.225,coat,7,1.16)
    s(0,0,.062,.071,-.227,.063,brass)
    s(0,.014,.054,.058,-.299,.088,brown)
   })
   model(leg,(s,box)=>{
-   s(0,0,.071,.08,-.235,.237,dark,7,1.075)
-   s(0,0,.071,.082,-.346,.159,brown)
-   box(0,.022,.137,.197,-.362,.082,'#48352d')
+   s(0,0,.071,.08,-.20,.21,dark,7,1.075)
+  })
+  model(knee,(s,box)=>{
+   s(0,0,.071,.082,-.166,.176,brown)
+   s(0,0,.073,.084,-.067,.034,'#a76636')
+   box(0,.022,.137,.197,-.182,.082,'#48352d')
   })
  }
  const raft=group(actor)
@@ -245,7 +334,10 @@ function surveyScene(src,civil){
    tri([x,y,z],[x+.007,y,z],[x+.003,y,z+.009],'#ffffff')
   }
  })
- const clouds=Array.from({length:5},()=>model(scene,s=>s(0,0,.03,.03,.001,.042,'#bab3a9',6,.52)))
+ const vapour=material.clone()
+ vapour.transparent=true;vapour.opacity=.18;vapour.depthWrite=false
+ const clouds=Array.from({length:8},()=>model(scene,s=>s(0,0,.012,.012,.001,.015,'#b4a790',6,.52)))
+ for(const puff of clouds){puff.material=vapour;puff.castShadow=false}
  function atmosphere(p,close){
   const {terrain,frame,source}=map.current,q=frame.toLocal(p.x,p.y)
   const time=life.elapsed,light=life.daylight
@@ -267,8 +359,8 @@ function surveyScene(src,civil){
   for(const puff of clouds)puff.visible=false
   if(!outdoor)return
   for(const site of terrain.wild||[])if(site.kind==='camp'&&Math.hypot(q.x-site.x,q.y-site.y+.086)<.22){
-   frame.toWorld(site.x,site.y-.086,source.baseZ+terrain.footing(site.x,site.y-.086).z+.022,lamp.position)
-   lamp.intensity=1.45+.21*Math.sin(time*13)
+   frame.toWorld(site.x,site.y-.086,source.baseZ+terrain.footing(site.x,site.y-.086).z+.009,lamp.position)
+   lamp.intensity=.22+.04*Math.sin(time*13)
    flue=lamp.position.clone()
   }
   for(const h of terrain.town?.plots||[]){
@@ -303,14 +395,18 @@ function surveyScene(src,civil){
   actor.rotation.z=yaw
   sword.visible=life.hero.r.blade&&!raft.visible
   mail.visible=life.hero.r.armor
-  sword.rotation.x=-.7-life.hero.swing*1.05
-  sword.rotation.y=.38-life.hero.swing*.95
-  sword.position.y=.055+life.hero.swing*.22
-  body.position.z=moving?Math.abs(Math.sin(step))*.031:0
-  tail.rotation.y=.18+Math.sin(step)*.16
-  for(const {arm,leg,sign} of limbs){
-   leg.rotation.x=moving?sign*Math.sin(step)*.5:0
-   arm.rotation.x=-leg.rotation.x*.74
+  const {swing,cast,recoil,defending,dodging}=life.hero
+  const guard=Number(defending),stride=moving?Math.sin(step):0
+  sword.rotation.set(-1.04-.6*swing,.39-guard*1.3,.2)
+  body.position.z=Math.abs(stride)*.028-(dodging?.094:0)
+  body.rotation.set((moving?-.08:0)+.21*recoil-(dodging?.38:0),stride*.04,-stride*.1+swing*.62)
+  tail.rotation.y=.18+stride*.16
+  tail.rotation.x=moving?-.34-.15*Math.sin(step):0
+  for(const {arm,leg,knee,sign} of limbs){
+   leg.rotation.x=sign*stride*.54+(dodging?.35:0)
+   knee.rotation.x=moving?-.65*Math.max(0,-sign*Math.cos(step)):0
+   arm.rotation.x=-leg.rotation.x*.65+(sign>0?.39+1.13*swing+.65*guard:cast*1.45)
+   arm.rotation.y=sign>0?swing+.5*guard:0
   }
   atmosphere(p,close)
   animateIndustry(map.current,life.elapsed)
@@ -329,15 +425,72 @@ function surveyScene(src,civil){
     for(const part of patch.meshes)part.visible=visible
    }
   }
-  fog.density=(life.inside?0:.11)*close
+  fog.color.set(light<.4?'#526786':light<.69?'#e3b992':'#d7e4dc')
+  fog.density=(life.inside?0:wet?.22:.135)*close
   scene.fog=close>.005?fog:null
  }
  function dispose(){
+  horizon?.material.dispose()
   life.dispose()
   scene.traverse(obj=>obj.geometry?.dispose())
-  material.dispose();sun.shadow.dispose()
+  material.dispose();vapour.dispose();sun.shadow.dispose()
  }
- return {map,life,scene,actor,pose,dispose,clearView,refreshDetail,
+ return {map,life,scene,actor,pose,hands,dispose,clearView,refreshDetail,
   get terrain(){return map.current.terrain},
   get landscape(){return [...map.patches.values()].flatMap(p=>p.meshes)}}
+}
+
+function daySky(scene){
+ const uniforms={basis:{value:new T.Matrix4()},day:{value:1},clock:{value:0},rainy:{value:0}}
+ const material=new T.ShaderMaterial({
+  depthWrite:false,uniforms,
+  vertexShader:`uniform mat4 basis;
+   varying vec3 ray;
+   void main(){
+    ray=(basis*vec4(position.xy,1.,1.)).xyz;
+    gl_Position=vec4(position.xy,1.,1.);
+   }`,
+  fragmentShader:`varying vec3 ray;
+   uniform float day,clock,rainy;
+   float h(vec2 p){
+    vec3 u=fract(p.xyx*vec3(.1099,.1287,.0871));
+    u+=dot(u,u.yzx+33.33);
+    return fract((u.x+u.y)*u.z);
+   }
+   float n(vec2 p){
+    vec2 q=floor(p),a=fract(p);a=a*a*(3.-2.*a);
+    return mix(mix(h(q),h(q+vec2(1,0)),a.x),mix(h(q+vec2(0,1)),h(q+1.),a.x),a.y);
+   }
+   float fb(vec2 p){
+    float amp=.53,res=0.;
+    for(int i=0;i<5;i++){
+     res+=amp*n(p);
+     p=mat2(1.65,1.26,-1.26,1.65)*p+3.47;
+     amp*=.51;
+    }
+    return res;
+   }
+   void main(){
+    vec3 d=normalize(ray);
+    float z=max(d.z,0.);
+    vec2 p=d.xy*1.23/(z+.11)+vec2(clock*.006,0.);
+    float f=fb(p);
+    float cloud=smoothstep(.49-rainy*.2,.64,f)*smoothstep(.0,.11,z);
+    vec3 air=mix(vec3(.89,.93,.95),vec3(.20,.51,.83),smoothstep(0.,.48,z));
+    vec3 vapor=mix(vec3(.66,.75,.85),vec3(1.,.99,.94),smoothstep(.48,.7,f+1.8*(f-fb(p+.041))));
+    vec3 sky=mix(air,vapor,cloud);
+    sky=mix(sky,vec3(.57,.63,.69),rainy*.55);
+    sky=mix(vec3(.08,.13,.24)+.12*cloud,sky,smoothstep(.17,.87,day));
+    sky+=vec3(.44,.19,.055)*(1.-smoothstep(.0,.25,z))*max(0.,1.-abs(day-.48)*3.4);
+    gl_FragColor=vec4(sky,1.);
+   }`
+ })
+ const mesh=new T.Mesh(new T.PlaneGeometry(2,2),material)
+ mesh.frustumCulled=false;mesh.renderOrder=900
+ scene.add(mesh)
+ return {material,update(camera,day,time,weather){
+  camera.updateMatrixWorld()
+  uniforms.basis.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
+  uniforms.day.value=day;uniforms.clock.value=time;uniforms.rainy.value=weather==='晴'?0:1
+ }}
 }

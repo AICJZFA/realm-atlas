@@ -537,6 +537,8 @@ function expanseScenery(terrain,rng){
     }
    }
   }
+  trailWoods(terrain,data,trees,cx,cy,rng)
+  groundCover(terrain,data,cx,cy,rng)
   return {data,trees}
  }
 }
@@ -749,8 +751,13 @@ function wildSite(t,k,x,y,stone,rng){
  const kind=['camp','grove','gallery'][k-3]
  const dry=t.t===SAND,cold=t.t===SNOW
  const flag=world.countries[world.tiles[t.src.i][1]]?.color||'#a14730'
- const point=(a,b,h=0)=>V(x+a,y+b,footing(x+a,y+b).z+h)
- const site={x,y,kind,point:point(0,-.235),heading:0,name:kind==='camp'?'游侠营地':kind==='grove'?(dry?'星砂绿洲':cold?'霜鹿林':'月萤林'):'旧银矿道'}
+ // Compress only the tent assembly around the existing fire. The
+ // arrival path, trader route and world-space interactions stay independent.
+ const point=(a,b,h=0)=>{
+  if(kind==='camp'){a*=.24;b=(b+.086)*.24-.086;h*=.24}
+  return V(x+a,y+b,footing(x+a,y+b).z+h)
+ }
+ const site={x,y,kind,point:V(x,y-.235,footing(x,y-.235).z),heading:0,name:kind==='camp'?'游侠营地':kind==='grove'?(dry?'星砂绿洲':cold?'霜鹿林':'月萤林'):'旧银矿道'}
  t.wild.push(site)
  t.places.splice(1+(k-3)*2,0,site)
  t.reserved.push({x,y,r:.43})
@@ -767,12 +774,28 @@ function wildSite(t,k,x,y,stone,rng){
   for(let i=0;i<n;i++)props.emit(q(i),q(i+1),point(a,b,h),color,.86+.16*Math.sin(i*2))
  }
  if(kind==='camp'){
+  t.campTrail=Array.from({length:113},(_,i)=>{
+   const v=-.41+i*.007
+   return {x:x+trailCurve(v),y:y+v}
+  })
   for(const [a,b,col] of [[-.103,.018,flag],[.106,.041,'#d89c50'],[-.04,.157,'#45736d']]){
    prism(a,b,.047,.049,-.009,.021,'#695037',true)
    for(const s of [-1,1]){
     props.quad(point(a,b-.061,.087),point(a,b+.061,.087),point(a+.058*s,b+.061),point(a+.058*s,b-.061),col,s<0?.79:1)
     props.emit(point(a,b-.06,.086),point(a+.058*s,b-.06),point(a+.017*s,b-.06),'#f3d8a1')
     props.emit(point(a,b+.059,.086),point(a+.058*s,b+.059),point(a,b+.059),col)
+   }
+   for(const sign of [-1,1]){
+    for(const off of [-.052,.052]){
+     const end=point(a+sign*.079,b+off*1.29)
+     props.emit(point(a+sign*.038,b+off,.03),point(a+sign*.04,b+off,.03),end,'#dacf96')
+     prism(a+sign*.079,b+off*1.29,.0017,.0017,0,.007,'#492d25')
+    }
+    for(let u=-2;u<=2;u++){
+     const band=(v,h)=>point(a+sign*(.058-.66*h+.0004),b+u*.022+v,h)
+     props.quad(band(-.007,.045),band(0,.063),band(.007,.045),band(0,.027),'#ffe5a4')
+     props.quad(band(-.004,.045),band(0,.055),band(.004,.045),band(0,.035),col)
+    }
    }
    prism(a,b-.062,.002,.002,-.005,.102,'#643826')
    props.emit(point(a,b-.062,.102),point(a,b-.062,.085),point(a+.041,b-.062,.093),col)
@@ -784,19 +807,26 @@ function wildSite(t,k,x,y,stone,rng){
   for(let i=0;i<10;i++)prism(.024*Math.cos(i*.628),-.086+.024*Math.sin(i*.628),.007,.006,-.003,.008,stone)
   for(const s of [-1,1])prism(s*.061,-.084,.008,.036,0,.013,'#79462a')
   for(let i=0;i<4;i++)prism(.094+.022*(i%2),-.093+.022*Math.floor(i/2),.01,.01,0,.022+i*.004,'#ae7849')
-  resource('wood',-.091,-.136)
+  for(let j=0;j<4;j++){
+   const a=.094+.022*(j%2),b=-.093+.022*Math.floor(j/2),h=.022+j*.004
+   for(const s of [-1,1]){
+    prism(a+s*.008,b,.001,.011,0,h+.0006,'#613b28')
+    prism(a,b,.0102,.0102,h*.5+s*h*.38,h*.5+s*h*.38+.0016,'#563825')
+   }
+  }
+  resource('wood',-.045,-.119)
  }else if(kind==='grove'){
-  for(let i=0;i<25;i++){
+  for(let i=0;i<6;i++){
    const angle=i*2.4,r=.194+.19*rng(844+i),a=r*Math.cos(angle),b=r*Math.sin(angle)
    if(b<0&&Math.abs(a)<.085)continue
-   const h=.093+.105*rng(881+i)
-   prism(a,b,.008,.008,-.012,h*.73,'#503238',true)
-   for(let j=0;j<3;j++)spire(a,b,.068-j*.012,h*(.41+j*.21),h*(.93+j*.16),
+   const h=.042+.043*rng(881+i)
+   prism(a,b,.0016,.0016,-.004,h*.73,'#503238',true)
+   for(let j=0;j<3;j++)spire(a,b,.018-j*.003,h*(.41+j*.21),h*(.93+j*.16),
     cold?['#386476','#638a97','#e3f6ff'][j]:dry?['#567639','#799541','#b3b653'][j]:['#274c59','#23756c','#56ad9a'][j])
   }
-  for(let i=0;i<64;i++){
+  for(let i=0;i<22;i++){
    const a=.28*Math.sin(i*7),b=.25*Math.cos(i*3)
-   spire(a,b,.006,0,.009+i%4*.003,i%3?'#b980f8':'#ffe792',4)
+   spire(a,b,.0023,0,.004+i%4*.001,i%3?'#b980f8':'#ffe792',4)
   }
   resource('herbs',.03,-.208)
   resource('wood',-.14,.054)
@@ -824,5 +854,148 @@ function wildSite(t,k,x,y,stone,rng){
   prism(0,.268,.077,.008,-.007,.114,stone,true)
   for(let i=0;i<12;i++)spire((i%6-2.5)*.015,.236+.014*(i%2),.013,0,.036+.05*rng(901+i),'#63b7c1')
   resource('ore',.024,.197)
+ }
+}
+
+// Ground cover is rebuilt with the nearby tree mesh. Each sample belongs
+// to a fixed lattice site, independent of camera position and visit order.
+function groundCover(land,data,cx,cy,rng){
+ const {t,extent,footing,roofs,noise,wild,reserved,town}=land
+ const dry=t===SAND,ice=t===SNOW,rocky=ice||isHot(t)||t===MOUNTAIN||t===PIT
+ const pitch=.0085,ix=Math.round(cx/pitch),iy=Math.round(cy/pitch)
+ const grove=wild.find(p=>p.kind==='grove')
+ const camp=wild.find(p=>p.kind==='camp')
+ const near=(p,x,y,r)=>p&&Math.abs(p.x-x)<r&&Math.abs(p.y-y)<r
+ const under=ice?'#94adb4':dry?'#bd894c':rocky?'#65585a':'#465c31'
+ const grass=dry?['#ac7936','#d09d49','#e2be6a']:['#577438','#86a342','#bbbd50','#6d9136']
+ const bloom=['#ffcf4d','#fff4cc','#c79fea','#fa855f']
+ const n=40
+ for(let i=ix-n;i<=ix+n;i++)for(let j=iy-n;j<=iy+n;j++){
+  const key=Math.imul(i,104729)^Math.imul(j,49999)^0x2d079
+  const roll=k=>rng(key+Math.imul(k,3989))
+  const x=(i+.9*roll(0))*pitch,y=(j+.9*roll(1))*pitch
+  if(extent(x,y)>.999||town&&Math.abs(x)<1.05&&Math.abs(y)<1.05)continue
+  const glade=near(grove,x,y,.42)||near(camp,x,y,.42)
+  if(!glade&&reserved.some(p=>Math.abs(x-p.x)<p.r&&Math.abs(y-p.y)<p.r&&Math.hypot(x-p.x,y-p.y)<p.r&&!(camp&&p.x===camp.x&&p.y===camp.y)))continue
+  if(near(camp,x,y,.42)&&((Math.abs(x-camp.x)<.045&&y-camp.y>-.115&&y-camp.y<-.02)||Math.abs(x-camp.x-trailCurve(y-camp.y))<.012+roll(61)*.004))continue
+  const lush=noise(x,y,.054)*.65+noise(x,y,.17)*.45
+  if(roll(2)>(rocky?.14:dry?.24:glade?.91:.58)+Math.max(-.38,lush))continue
+  const g=footing(x,y)
+  if(g.road||g.wet||g.hot||roofs.sample(x,y))continue
+  const z=g.z,scale=.65+roll(3)*.8,angle=roll(4)*pi*2
+  const at=(a,r,h)=>V(x+Math.cos(a)*r*scale,y+Math.sin(a)*r*scale,z+h*scale)
+  // Irregular outcrops, with a basal contact shadow and a broken ridge.
+  if(rocky||roll(5)<.08){
+   const w=.001+.003*roll(6),h=w*(.33+roll(7)*.44)
+   const top=at(angle,w*.17,h)
+   for(let m=0;m<6;m++){
+    const a=angle+m*pi/3,b=a+pi/3
+    data.emit(at(a,w,-.0004),at(b,w,-.0004),top,ice?'#c4dbe2':dry?'#bc854f':'#87857a',.75+.25*Math.sin(a))
+   }
+   continue
+  }
+  const bush=roll(6)<.091&&!dry
+  const count=bush?12:5+Math.floor(roll(7)*5)
+  for(let m=0;m<count;m++){
+   const a=angle+m*2.4,r=.0003+roll(m+12)*.003
+   const width=bush?.001:.00035,h=(.0007+.0015*roll(m+25))*(bush?2.3:1)
+   const left=at(a-.17,r,-.00014),right=at(a+.17,r,-.00014)
+   const tip=at(a,r+width*3,h)
+   if(bush){
+    const base=at(a,0,-.0004),mid=at(a,r+.001,h*.86)
+    data.emit(base,at(a-.41,r+.001,h*.58),mid,'#375e39')
+    data.emit(base,mid,at(a+.41,r+.001,h*.62),'#719336')
+    data.emit(at(a-.41,r+.001,h*.58),tip,mid,'#99ac45')
+   }else data.emit(left,right,tip,grass[Math.floor(roll(50+m)*grass.length)],.86+.18*Math.sin(a))
+  }
+  if(!dry&&roll(9)<.15){
+   const top=at(angle,.0005,.0028)
+   data.emit(at(angle,0,0),at(angle,.00038,0),top,under)
+   const col=bloom[Math.floor(roll(11)*4)]
+   for(let m=0;m<5;m++)data.emit(top,at(m*1.257,.00095,.0032),at(m*1.257+1,.0009,.003),col)
+  }
+ }
+}
+
+function trailCurve(v){
+ return .005*Math.sin((v+.235)*29)+.067*(1+Math.sin(clamp((v+.06)*29,-pi/2,pi/2)))
+}
+function trailWoods(land,data,trees,cx,cy,rng){
+ const {footing,wild,t}=land
+ for(const site of wild){
+  const {x,y,kind}=site,camp=kind==='camp'
+  if((!camp&&kind!=='grove')||Math.hypot(cx-x,cy-y)>.98)continue
+  const pos=(u,v,h=0)=>V(x+u,y+v,footing(x+u,y+v).z+h)
+  if(camp){
+   let last
+   for(let i=0;i<=112;i++){
+    const v=-.41+i*.007,mid=trailCurve(v),w=.012+.003*rng(12877+i)+.006*Math.exp(-((v+.167)**2)*2100)
+    const line=[-1,-.73,-.15,.46,.82,1].map(u=>pos(mid+u*w,v,.00019))
+    if(last)for(let j=0;j<5;j++){
+     data.quad(last[j],last[j+1],line[j+1],line[j],j===0||j===4?'#a59963':'#b49a70',.94+rng(i*6+j)*.09)
+    }
+    last=line
+    for(let j=0;j<12;j++){
+     const u=mid+(rng(7731+i*12+j)*2-1)*w,d=v+.007*rng(6198+i*12+j)
+     const size=.00013+rng(13707+i*12+j)**3*.00047
+     data.emit(pos(u-size,d,.00024),pos(u+size,d-size,.00027),pos(u,d+size,.00042),j%3?'#d4bc8e':'#71593e')
+    }
+   }
+  }
+  if(t===SAND||isHot(t))continue
+  for(let i=0;i<230;i++){
+   const roll=j=>rng(13071+359*i+j)
+   const u=(roll(0)-.5)*.83,v=(roll(1)-.5)*.83
+   if(Math.hypot(u,v)>.407||Math.hypot(x+u-cx,y+v-cy)>.69)continue
+   if(camp?Math.abs(u-trailCurve(v))<.03||Math.abs(u)<.059&&v>-.19&&v<.01:Math.hypot(u,v)<.145)continue
+   if(trees.some(a=>Math.hypot(a.x-x-u,a.y-y-v)<.034))continue
+   const base=pos(u,v),h=.036+.043*roll(2),pine=t===SNOW||roll(3)<.23
+   const tree={x:base.x,y:base.y,z:base.z,height:h,r:h*.025,crown:h*.31,kind:pine?'pine':'oak',start:data.pos.length}
+   const bark=['#594234','#70523a','#493931','#836342']
+   function limb(a,b,r,w){
+    const axis=b.clone().sub(a).normalize()
+    const side=axis.clone().cross(V(0,1,0)).normalize(),up=side.clone().cross(axis)
+    const pt=(k,o,R)=>o.clone().addScaledVector(side,R*Math.cos(k)).addScaledVector(up,R*Math.sin(k))
+    for(let m=0;m<6;m++){
+     const q=m*pi/3,l=q+pi/3
+     data.quad(pt(q,a,r),pt(l,a,r),pt(l,b,w),pt(q,b,w),bark[m%4])
+    }
+   }
+   const fork=base.clone().add(V((roll(8)-.5)*h*.074,0,h*.36))
+   limb(base.clone().add(V(0,0,-.003)),fork,h*.024,h*.014)
+   const hue=roll(9)
+   const leaf=pine?'#245c46':hue<.3?'#719333':hue<.6?'#597f32':'#829837'
+   const sun=pine?'#48865b':hue<.3?'#afd153':'#95b749'
+   for(let j=0;j<6;j++){
+    const a=j*2.4+roll(5)*6,r=pine||j===5?0:h*(.109+roll(12+j)*.14)
+    const head=base.clone().add(V(Math.cos(a)*r,Math.sin(a)*r,h*(.52+j*.069)))
+    if(!pine||j===5)limb(fork,head,h*.011,h*.004)
+    const R=h*(pine?.198-j*.023:.158+.063*roll(23+j))
+    const top=head.clone().add(V(0,0,R*(pine?1.6:.71))),low=head.clone().add(V(0,0,-R*.57))
+    const ring=k=>{
+     const theta=k*pi/5+a
+     const width=R*(.75+.48*roll(44+j*10+k%10))
+     return head.clone().add(V(width*Math.cos(theta),width*Math.sin(theta),R*(roll(130+j*10+k%10)-.5)*.52))
+    }
+    for(let k=0;k<10;k++){
+     const A=ring(k),B=ring(k+1),C=A.clone().lerp(B,.48)
+     C.z+=R*(.2+.32*roll(201+k+j*10))
+     data.emit(A,B,low,leaf,.58)
+     data.emit(A,B,C,leaf,.84)
+     data.emit(A,C,top,k%3?leaf:sun);data.emit(C,B,top,sun,.88)
+     if(!pine){
+      const tufts=A.clone().lerp(B,.55)
+      for(let m=0;m<3;m++){
+       const t=tufts.clone().lerp(head,-.25*roll(301+j*37+3*k+m))
+       t.z+=R*(roll(611+j*35+3*k+m)-.55)*.69
+       data.emit(A.clone().lerp(B,m*.21),t,C.clone().lerp(B,m*.23),m===1?sun:leaf,.77+.12*m)
+      }
+      const tip=A.clone().lerp(head,-.24)
+      data.emit(A,tip,C,leaf,.8)
+     }
+    }
+   }
+   tree.end=data.pos.length;trees.push(tree)
+  }
  }
 }
