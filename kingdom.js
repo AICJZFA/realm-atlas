@@ -212,9 +212,13 @@ function borough(ctx){
   let token=world.terrainSeed^site.tileId
   for(const ch of slot)token=hash32(token^ch.charCodeAt(0))
   const farm=!city||lot?.zone?.endsWith('庄园')
+  const culture=owner>=0?owner%5:-1
   const form=keep?'hall':role==='academy'?'spire':plot.shop?'market':
+   !farm&&culture===1?'gable':!farm&&culture===3?'hip':
    farm?(token%2?'cottage':'gable'):band==='estate'||token%3===1?'hip':token%3?'gable':'townhouse'
-  const view={props,roads,quad,post,color,form,token,farm,estateRoof:roof,estate:lot?.estate}
+  const banner=world.countries[owner]?.color
+  const view={props,roads,quad,post,color,form,token,farm,estateRoof:roof,estate:lot?.estate,banner,culture}
+  plot.banner=banner
   plot.form=form
   const first=props.pos.length
   plot.applyPose=realmViews.house(plot,view)
@@ -272,7 +276,7 @@ function borough(ctx){
  const jobs=['巡城卫士','炼金师','商旅','吟游诗人','信使','林地法师','铁匠','牧羊人']
  for(let k=0;k<rank*3+3;k++){
   const id=site.tileId*31+k
-  locals.push({kind:'npc',key:site.tileId+'/citizen/'+k,id,name:['艾琳','洛恩','芙蕾','塞拉','罗兰','诺尔','伊莎','莱奥','希尔','米拉','奥瑞','卡尔','塔莎','芬恩','雅拉','尤恩','薇拉','戴恩'][k],job:jobs[k%8],a:axes[0]+tau*k/(rank*3+3),d:city&&k%3===2?.65:.425})
+  locals.push({kind:'npc',key:site.tileId+'/citizen/'+k,id,banner:world.countries[owner]?.color,name:['艾琳','洛恩','芙蕾','塞拉','罗兰','诺尔','伊莎','莱奥','希尔','米拉','奥瑞','卡尔','塔莎','芬恩','雅拉','尤恩','薇拉','戴恩'][k],job:jobs[k%8],a:axes[0]+tau*k/(rank*3+3),d:city&&k%3===2?.65:.425})
  }
  // Stable local households. Each foreman lives on the same estate as
  // their workbench, even when a different district loads first.
@@ -283,7 +287,7 @@ function borough(ctx){
   if(!crew.length)continue
   const id=hash32(site.tileId*977+work.index)
   const home=crew.find(h=>/宿舍|农舍|旅舍|民居|卫兵营/.test(h.name))||crew.at(-1)
-  const station=crew.find(h=>h!==home)||home
+  const station=crew.find(h=>h.name.endsWith('酒馆'))||crew.find(h=>h!==home)||home
   const [,job,product]=estates[work.industry]
   locals.push({kind:'npc',key:site.tileId+'/guild/'+address+work.industry,id,
    name:given[id%given.length],job,product,duty:{home,work,station},a:work.a,d:0})

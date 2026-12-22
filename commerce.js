@@ -170,6 +170,22 @@ function routine(n,town,sim){
   plan[k][1]=town.layout!=="radial"?plazas[(n.id+k)%plazas.length]:town.street(axes[(n.id+k)%axes.length],.425)
   plan[k][2]='巡逻'
  }
+ if(!stay&&!food&&!festival&&!n.duty&&town.plots.some(h=>h.band==='outpost')){
+  const taverns=plots.filter(h=>h.name.endsWith('酒馆'))
+  const stops=plots.filter(h=>h.industry==='market'||h.industry==='inn')
+  if(n.job==='商旅'&&stops.length){
+   for(const k of [2,3,6,7]){
+    plan[k][1]=stops[(n.id+day+(k>=6?1:0))%stops.length].front
+    plan[k][2]=k%2?'赶集':'沿街叫卖'
+   }
+  }
+  if(taverns.length&&['吟游诗人','商旅'].includes(n.job)){
+   for(const k of [8,9]){
+    plan[k][1]=taverns[(day+n.id)%taverns.length]
+    plan[k][2]=n.job==='吟游诗人'?'酒馆演奏':'酒馆用餐'
+   }
+  }
+ }
  // A circuit between two actual frontages keeps the working day outdoors.
  // Shift changes and sleeping still go through the indoor/stair path.
  if(n.duty){

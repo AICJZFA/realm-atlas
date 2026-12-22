@@ -383,6 +383,10 @@ function travelStream(id,civil,view){
   const radius=typeof modelLibrary!=='undefined'&&modelLibrary.rules('hero')?.radius
   const margin=radius?radius/parcelRadiusM:.002
   if(terrain.town?.walls(f.local.x,f.local.y,margin))return true
+  for(const tunnel of terrain.tunnels||[]){
+   const a=Math.abs(f.local.x-tunnel.x),b=f.local.y-tunnel.y
+   if(b>tunnel.from&&b<tunnel.to+.015&&a<.217&&(a>.043-margin||b>tunnel.to-.004))return true
+  }
   return terrain.obstacles.some(t=>
    (f.local.x-t.x)**2+(f.local.y-t.y)**2<(t.r+margin-.002)**2)
  }

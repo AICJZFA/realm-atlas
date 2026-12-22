@@ -27,6 +27,7 @@ function realmLife(scene,map,model,hardware){
   group.traverse(o=>o.geometry?.dispose());group.clear()
  }
  const {person,furnish}=realmViews.actors(model,room)
+ const wild=wildLife(people,model,sim,point,person)
  function setup(next){
   patch=next;clear(people);clear(room);loaded=null;items=[];labels.replaceChildren()
   const town=patch.terrain.town
@@ -36,6 +37,7 @@ function realmLife(scene,map,model,hardware){
    button.onclick=()=>api.visit(place)
    place.label=button;labels.append(button)
   }
+  wild.setup(patch)
   if(!town)return
   Realm.restore(story,town,patch.id)
   items=[...town.plots.map(h=>Object.assign(h,{pos:point(h.door)})),...town.locals.map(n=>person(n,people))]
@@ -121,6 +123,9 @@ function realmLife(scene,map,model,hardware){
   const lines={'巡城卫士':'城门外有狼群。夜里沿着灯火走，别独自穿林。','炼金师':'月草要在露水干透前研碎，药性才留得住。','商旅':'我带来了北方的月草。法师们最近都在收购它。','吟游诗人':'你听过银鹿王的歌吗？他拿一柄断剑换回了春天。','信使':'这一袋封蜡信，要赶在钟声响起前送到。','林地法师':'山上的雪融了，古树正在醒来。','铁匠':'星铁要淬三次火，剑刃才能承受附魔。','牧羊人':'小羊总爱钻进庄园的麦田。','管家':'领主正在议事，访客可以在大厅等候。','店主':'欢迎到访，炉火边还有空位。'}
   const stock=sim.league.towns.get(patch.id)?.data.stock
   text('p',msg||(n.duty?'我在'+n.duty.work.zone+'当'+n.job+'，收工后就回'+n.duty.home.name.split(' · ').at(-1)+'。':lines[n.job])||'欢迎，旅人。')
+  if(n.job==='吟游诗人'&&n.activity?.includes('酒馆演奏')){
+   option('听一首旅歌',()=>talk(n,'雪落在北方的石阶，潮声带走远航的帆。留一盏灯给归客，留一把火到明天。'))
+  }
   if(n.duty&&stock){
    const order=sim.order(patch.id,n)
    if(order){
@@ -149,13 +154,14 @@ function realmLife(scene,map,model,hardware){
    option('赠送'+Seasons.names[id],()=>talk(n,sim.gift(n,id)?'谢谢，我会记住这份心意。':'今天已经收到过礼物了。'))
   }
   if(!n.duty&&['商旅','炼金师','店主'].includes(n.job)){
+   const marketTile=n.tradeTile??patch.id
    if(date.open){
-    for(const id of Object.keys(Seasons.prices).filter(id=>sim.league.towns.get(patch.id)?.data.stock[id]!==0)){
-     const price=sim.price(patch.id,id,true)
-     option('买'+Seasons.names[id]+' · '+price+' 金铢',()=>talk(n,sim.trade(patch.id,id,true)?'收好你的货物。':'金铢不足或行囊已满。'))
+    for(const id of Object.keys(Seasons.prices).filter(id=>sim.league.towns.get(marketTile)?.data.stock[id]!==0)){
+     const price=sim.price(marketTile,id,true)
+     option('买'+Seasons.names[id]+' · '+price+' 金铢',()=>talk(n,sim.trade(marketTile,id,true)?'收好你的货物。':'金铢不足或行囊已满。'))
     }
     for(const id of Object.keys(Seasons.prices))if(sim.count(id)){
-     option('卖'+Seasons.names[id]+' · '+sim.price(patch.id,id,false)+' 金铢',()=>talk(n,sim.trade(patch.id,id,false)?'成交。':'没有可出售的物品。'))
+     option('卖'+Seasons.names[id]+' · '+sim.price(marketTile,id,false)+' 金铢',()=>talk(n,sim.trade(marketTile,id,false)?'成交。':'没有可出售的物品。'))
     }
    }else text('p','今天打烊了，明早七点再来吧。')
   }
@@ -185,7 +191,7 @@ function realmLife(scene,map,model,hardware){
   const town=patch.terrain.town
   near=null
   let closest,entered=null
-  const q=town&&patch.frame.toLocal(p.x,p.y)
+  const q=patch.frame.toLocal(p.x,p.y)
   if(town)for(const n of items){
    if(n.kind==='house'){
     hinge(n,dt);n.occupiedDoor=false;n.pos.copy(point(n.door))
@@ -225,6 +231,8 @@ function realmLife(scene,map,model,hardware){
    const f=zone?{object:zone.label||zone.action,binding:zone}:Realm.target(inside,local)
    if(f&&!(near?.kind==='npc'&&best<.012&&f.action==='talk'))near=f.action==='talk'?host:f
   }
+  const find=wild.tick(q,elapsed,active?0:dt,date)
+  if(!inside&&!near&&find)near=find
   if(!inside&&!near&&sim.s.farms[patch.id]){
    const f=sim.s.farms[patch.id],pos=patch.frame.toLocal(p.x,p.y)
    if(Math.hypot(pos.x-f.x,pos.y-f.y)<.05)near={object:'农场',action:'farm'}
@@ -283,7 +291,24 @@ function realmLife(scene,map,model,hardware){
   if(rule?.action&&rule.action!=='默认')return rule
  }
  function useDefault(n){
-  if(n.action==='farm')journal('田园')
+  if(n.action==='wild'){
+   active='wild';panel.hidden=false;panel.replaceChildren()
+   if(n.node){
+    const done=sim.forage(n.node,true),wait=sim.forage(n.node)
+    text('strong',done?Seasons.names[n.node.id]+' × 1 已放入行囊':'暂时无法采集')
+    text('p',wait?'还有 '+wait+' 天再生。　体力 '+Math.floor(story.energy):'需要 5 点体力和行囊空间。')
+   }else{
+    text('strong','游侠营火')
+    text('p','烤一份面包，恢复 30 点体力。沿林缘找月草，矿道尽头有矿石。')
+    if(story.energy<100&&story.bread)option('吃面包休息',()=>{
+     if(sim.change({bread:1}))story.energy=Math.min(100,story.energy+30)
+     close();api.resume()
+    })
+   }
+   option('继续探索',()=>{close();api.resume()})
+   persist()
+  }
+  else if(n.action==='farm')journal('田园')
   else if(n.object)inspect(n.action)
   else if(n.kind==='npc')talk(n)
   else toggle(n)

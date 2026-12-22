@@ -217,6 +217,67 @@ function surveyScene(src,civil){
  })
  const shadow=group(actor)
  model(shadow,s=>s(0,0,.24,.16,.008,.003,'#493d2a',10,1))
+ // A local weather volume follows the traveller. Lighting uses the nearest
+ // lantern or hearth so a large city never allocates a light per building.
+ const lamp=new T.PointLight(0xffa04d,0,1.14,1.7)
+ scene.add(lamp)
+ const rain=model(scene,(_,box,tri)=>{
+  for(let i=0;i<350;i++){
+   const x=Math.sin(i*38.1)*.74,y=Math.sin(i*16.3)*.74,z=i/350
+   tri([x,y,z],[x+.002,y,z],[x+.011,y,z+.057],'#9dc7da')
+  }
+ })
+ const snow=model(scene,(s,box,tri)=>{
+  for(let i=0;i<210;i++){
+   const x=Math.sin(i*38.1)*.74,y=Math.sin(i*16.3)*.74,z=i/210
+   tri([x,y,z],[x+.007,y,z],[x+.003,y,z+.009],'#ffffff')
+  }
+ })
+ const clouds=Array.from({length:5},()=>model(scene,s=>s(0,0,.03,.03,.001,.042,'#bab3a9',6,.52)))
+ function atmosphere(p,close){
+  const {terrain,frame,source}=map.current,q=frame.toLocal(p.x,p.y)
+  const time=life.elapsed,light=life.daylight
+  const outdoor=close>.4&&!life.inside&&q&&!terrain.tunnels?.some(t=>Math.abs(q.x-t.x)<.055&&q.y-t.y>t.from&&q.y-t.y<t.to)
+  for(const part of [rain,snow]){
+   part.visible=!!outdoor&&life.weather===(part===rain?'雨':'雪')
+   if(!part.visible)continue
+   const pos=part.geometry.attributes.position,n=pos.count/3
+   for(let i=0;i<n;i++){
+    const z=((i/n+1-(time*(part===rain?1.47:.24))%1)%1)-.19
+    pos.setZ(i*3,z);pos.setZ(i*3+1,z);pos.setZ(i*3+2,z+(part===rain?.057:.009))
+   }
+   pos.needsUpdate=true
+   part.position.copy(actor.position)
+   part.position.x+=.046*Math.sin(time*1.3)
+  }
+  lamp.intensity=0
+  let nearest=.17,flue
+  for(const puff of clouds)puff.visible=false
+  if(!outdoor)return
+  for(const site of terrain.wild||[])if(site.kind==='camp'&&Math.hypot(q.x-site.x,q.y-site.y+.086)<.22){
+   frame.toWorld(site.x,site.y-.086,source.baseZ+terrain.footing(site.x,site.y-.086).z+.022,lamp.position)
+   lamp.intensity=1.45+.21*Math.sin(time*13)
+   flue=lamp.position.clone()
+  }
+  for(const h of terrain.town?.plots||[]){
+   const d=Math.hypot(h.center.x-q.x,h.center.y-q.y)
+   if(d>nearest)continue
+   nearest=d
+   const l=h.p(h.w-.005,h.b+.007,.017)
+   frame.toWorld(l.x,l.y,l.z+source.baseZ,lamp.position)
+   lamp.intensity=1.6*(1-light)
+   if(h.profile!=='adobe'&&h.industry!=='fort'){
+    const chimney=h.p(-h.w*.68,-.01,h.h+.041)
+    flue=frame.toWorld(chimney.x,chimney.y,chimney.z+source.baseZ)
+   }else flue=null
+  }
+  if(flue)clouds.forEach((puff,i)=>{
+   const t=(time*.38+i*.2)%1
+   puff.visible=true
+   puff.position.copy(flue).add(V(.16*t+.018*Math.sin(time+i),0,t*.47))
+   puff.scale.setScalar(Math.sin(t*pi)*1.1+.12)
+  })
+ }
  function pose(p,yaw,step,moving,close){
   refreshDetail(p)
   if(hardware){
@@ -234,6 +295,7 @@ function surveyScene(src,civil){
    leg.rotation.x=moving?sign*Math.sin(step)*.5:0
    arm.rotation.x=-leg.rotation.x*.74
   }
+  atmosphere(p,close)
   animateIndustry(map.current,life.elapsed)
   const light=life.daylight,wet=life.weather!=='晴'
   sky.intensity=(life.inside?1.65:.68+1.26*light)*(wet?.9:1)

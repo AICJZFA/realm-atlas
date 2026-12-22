@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const ctx=vm.createContext({flat:false,surface:'globe',window:{addEventListener(){}}})
 Object.assign(ctx,{TextDecoder,TextEncoder,ArrayBuffer,Uint8Array,DataView,Blob,URL,performance})
-for(const name of ['three.min','glb-loader','model-library','grid','terrain','biomes','geography','world','civilization','projection','relief','landscapes','settlements','urban','entities','seasons','commerce','realm-views','kingdom','travel','survey-land','expanse']){
+for(const name of ['three.min','glb-loader','model-library','grid','terrain','biomes','geography','world','civilization','projection','relief','landscapes','settlements','urban','entities','seasons','commerce','realm-views','kingdom','travel','survey-land','expanse','wild-life']){
  vm.runInContext(fs.readFileSync(path.join(__dirname,'..',name+'.js'),'utf8'),ctx,{filename:name+'.js'})
 }
 const run=s=>vm.runInContext(s,ctx)
@@ -502,4 +502,60 @@ test('Guild deliveries consume real inventory and town funds once per day across
  assert.equal(restored.count('gold'),balance)
  restored.advance(800)
  assert.equal(restored.order(0,npc),null)
+})
+
+test('Wild resource regrowth uses distinct nodes, survives reload and charges only on success',()=>{
+ const story=Realm.decode(),sim=Seasons.create(story,11)
+ const ore={id:'ore',key:'52/gallery/ore'},herb={id:'herbs',key:'52/grove/herbs'}
+ const energy=story.energy
+ assert.equal(sim.forage(ore,true),true)
+ assert.equal(sim.forage(ore,true),false)
+ assert.equal(story.energy,energy-5)
+ assert.equal(sim.count('ore'),1)
+ assert.equal(sim.forage(herb,true),true)
+ const restored=Realm.decode(JSON.parse(Realm.encode(story)))
+ const next=Seasons.create(restored,11)
+ next.advance(1440)
+ assert.equal(next.forage(ore),2)
+ assert.equal(next.forage(herb),0)
+ assert.equal(next.forage({...ore,key:'53/gallery/ore'}),0)
+ next.advance(2880)
+ restored.energy=4
+ assert.equal(next.forage(ore,true),false)
+ assert.equal(next.forage(ore),0)
+ restored.energy=6
+ assert.equal(next.forage(ore,true),true)
+ assert.equal(next.count('ore'),2)
+})
+
+test('A gallery has a clear ground route and solid walls; wild features avoid shared roads',()=>{
+ const t=run(`(()=>{
+  world=sample(true,6);world.expanded=true;cells=gridFor(6)
+  world.tiles=cells.map(()=>[PLAIN,-1,1]);world.sites=[]
+  clearCivilization()
+  return surveyLand(travelWorld(true).tile(0),true)
+ })()`)
+ assert.equal(t.wild.length,3)
+ const cave=t.tunnels[0]
+ assert.ok(cave)
+ for(let v=-.24;v<.21;v+=.004){
+  const y=cave.y+v
+  assert.ok(!t.roofs.sample(cave.x,y))
+  assert.ok(Number.isFinite(t.footing(cave.x,y).z))
+  if(v>cave.from)assert.ok(t.roofs.sample(cave.x+.064,y))
+ }
+ for(const place of t.wild){
+  assert.ok(!t.footing(place.x,place.y).road)
+  assert.ok(!t.roofs.sample(place.point.x,place.point.y))
+ }
+ assert.equal(t.resources.length,new Set(t.resources.map(r=>r.key)).size)
+})
+
+test('Seasonal deer choose high summer and low winter ranges without crossing sea',()=>{
+ const counts=run(`(()=>{
+  const grid=[[1,2],[0,2],[0,1]].map(neighbors=>({near:neighbors.map(i=>({i}))}))
+  const tiles=[[PLAIN,0,1],[MOUNTAIN,0,3],[SEA,0,0]]
+  return [0,1,2,3].map(s=>[0,1].map(i=>herdOrigins(i,s,grid,tiles).length))
+ })()`)
+ assert.deepEqual(JSON.parse(JSON.stringify(counts)),[[1,1],[0,2],[1,1],[2,0]])
 })

@@ -1,8 +1,8 @@
 'use strict'
 // Render adapters. Only this backend knows how batched door vertices are stored.
-function timberHouse({industry,p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,height}},{props,roads,quad,post,color,form,estateRoof,estate,token=0,farm}){
+function timberHouse({industry,p,w,b,h,keep,d,role,profile,band,loft,entrance:{half:gap,height}},{props,roads,quad,post,color,form,estateRoof,estate,banner,culture,token=0,farm}){
   const desert=profile==='adobe',ice=profile==='nordic',academy=industry==='academy',fort=industry==='fort'
-  const timber=desert?'#ad7044':ice?'#443833':profile==='harbor'?'#364452':'#52362b'
+  const timber=desert?'#ad7044':ice?'#443833':profile==='harbor'?'#364452':['#423746','#3d3943','#6a3827','#324f46','#7f4d38'][culture]||'#52362b'
   const shop=form==='market'
   const gable=form==='gable'||form==='spire'||form==='townhouse'
   const hip=form==='hip'||form==='cottage'
@@ -99,7 +99,7 @@ function timberHouse({industry,p,w,b,h,keep,d,role,profile,band,loft,entrance:{h
   // A clear strip on either side of the hinge separates door traffic
   // from window boxes, hanging lanterns and merchants' colours.
   if(!keep&&!fort&&!academy){
-   const accent=['#9d3640','#257879','#4f5493','#db8e34','#4e8148'][token%5]
+   const accent=banner||['#9d3640','#257879','#4f5493','#db8e34','#4e8148'][token%5]
    const x=w-.005
    const lamp=p(x,b+.006,0)
    quad(p(x,b,.021),p(x,b+.009,.021),p(x,b+.009,.023),p(x,b,.023),timber)
@@ -157,6 +157,19 @@ function timberHouse({industry,p,w,b,h,keep,d,role,profile,band,loft,entrance:{h
   post(p(-w*.68,-.01,0),.006,h,.039,'#82685b',.006,4)
   post(p(-w*.68,-.01,0),.008,h+.036,.005,'#544639',.008,4)
   }
+  if(banner&&culture===4&&!ice&&!academy&&!fort&&h>.04){
+   for(const sign of [-1,1])post(p(w*sign,b,h),.004,0,.016,'#d6ac66',.001,5)
+  }
+  if(banner&&keep){
+   const base=p(0,0,h+rise-.004)
+   post(base,.0018,0,.073,timber,.0015,5)
+   const edge=(a,d)=>base.clone().add(V(a,.005*Math.sin(a*130),d))
+   for(let i=0;i<6;i++){
+    const a=i*.009
+    quad(edge(a,.041),edge(a+.009,.041),edge(a+.009,.072),edge(a,.072),banner)
+   }
+   post(base,.003,.073,.007,'#ffd36d',0,5)
+  }
   if(form==='townhouse'&&h>.04){
    // A shallow projecting gallery leaves the street and the hinge clear.
    quad(p(-w,b,.025),p(w,b,.025),p(w,b+.011,.025),p(-w,b+.011,.025),timber)
@@ -210,6 +223,10 @@ function realmActors(model,room){
    s(0,0,.017,.013,.037,.004,'#52372c')
    s(0,0,.011,.01,.056,.018,'#e7b285')
    s(0,0,.014,.014,.07,.009,'#563832')
+   if(n.banner){
+    b(0,.017,.047,.027,.006,.009,n.banner)
+    b(.008,.021,.048,.006,.002,.006,'#ffe096')
+   }
    const farmer=craft==='farm'||craft==='pasture',metal=craft==='mine'||craft==='works'||craft==='fort'
    const hat=farmer?'#deb05c':metal?'#66717a':dye
    s(0,0,farmer?.026:.019,farmer?.025:.018,.075,.004,hat)

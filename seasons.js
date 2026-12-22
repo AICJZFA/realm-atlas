@@ -118,6 +118,16 @@ const Seasons=(()=>{
    story.trust.set(n.key,(story.trust.get(n.key)||0)+(id===favorite?3:1));s.gifts[n.key]=day
    return true
   }
+  function forage(node,take=false){
+   const wait={wood:2,herbs:1,ore:3}[node.id]
+   const today=calendar().day,remaining=Math.max(0,(s.regrowth?.[node.key]??0)-today)
+   if(!take)return remaining
+   if(!wait||remaining||story.energy<5||!change({},{[node.id]:1}))return false
+   story.energy-=5
+   s.regrowth??={}
+   s.regrowth[node.key]=today+wait
+   return true
+  }
   function gather(tile,t){
    if(s.harvest[tile]||story.energy<5)return false
    const gain=t===FOREST?{wood:2,herbs:1}:t===PLAIN?{herbs:1,seed:1}:t===MARSH?{herbs:2}:null
@@ -177,7 +187,7 @@ const Seasons=(()=>{
    const angle=patrol?n.a+phase*pi/120:a+delta*part+.045*((n.id%5)-2)
    return {angle,walk:patrol||Math.abs(delta)>.001,reverse:!patrol&&delta<0,label:patrol?'巡逻':label,hour}
   }
-  return {get league(){return league},set league(value){league=value},s,calendar,count,change,advance,store,work,trade,price,order,gift,gather,settle,tend,schedule}
+  return {get league(){return league},set league(value){league=value},s,calendar,count,change,advance,store,work,trade,price,order,gift,gather,forage,settle,tend,schedule}
  }
  return {create,names,prices,crops,recipes}
 })()

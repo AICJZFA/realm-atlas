@@ -422,10 +422,13 @@ function expanseScenery(terrain,rng){
    roofs.put(d,c,top,color)
   }
  }
+ terrain.wild=[]
+ terrain.resources=[]
+ terrain.tunnels=[]
  const turn=rng(541)*pi*2,settlements=places.length
- for(let k=0;k<3;k++){
-  for(let tryN=0;tryN<18;tryN++){
-   const a=turn+k*2*pi/3+tryN*.19,r=src.scale*(.33+.4*rng(670+k*31+tryN))
+ for(let k=0;k<(water||hot||t===PIT||terrain.span?3:6);k++){
+  for(let tryN=0;tryN<30;tryN++){
+   const a=turn+k*2*pi/3+(k>2?pi/3:0)+tryN*.19,r=src.scale*(.33+.4*rng(670+k*31+tryN))
    const x=Math.cos(a)*r,y=Math.sin(a)*r
    if(extent(x,y)>.84||reserved.some(p=>Math.hypot(p.x-x,p.y-y)<1))continue
    if(terrain.routes.some(line=>line.some((a,n)=>{
@@ -435,6 +438,15 @@ function expanseScenery(terrain,rng){
     return Math.hypot(x-v.x-k*dx,y-v.y-k*dy)<.48
    })))continue
    const z=footing(x,y).z
+   if(k>=3){
+    const dry=[-.4,0,.4].every(dx=>[-.35,0,.35].every(dy=>{
+     const g=footing(x+dx,y+dy)
+     return !g.road&&!g.wet&&!g.hot&&Math.abs(g.z-z)<.085
+    }))
+    if(!dry)continue
+    wildSite(terrain,k,x,y,stone,rng)
+    break
+   }
    if(k===0&&(t===FOREST||t===PLAIN)){
     column(x,y,z,.024,.145,'#67432f')
     for(let j=0;j<8;j++){
@@ -442,6 +454,20 @@ function expanseScenery(terrain,rng){
      column(x+.046*Math.cos(v),y+.046*Math.sin(v),z+.14,.053,.04+rng(j+605)*.07,j%2?'#507b43':'#79a84e')
     }
    }else if(k===1){
+    if(!hot&&!water){
+     // Broken lintel above the processional path.
+     const foot=(a,h)=>V(x+a,y+.04,z+h)
+     for(const sign of [-1,1]){
+      column(x+.058*sign,y+.04,z,.017,.117,stone)
+      column(x+.058*sign,y+.04,z,.021,.019,stone)
+     }
+     for(const s of [-1,1]){
+      const edge=(a,h)=>foot(a,h).add(V(0,s*.015,0))
+      props.quad(edge(-.083,.114),edge(.083,.114),edge(.083,.137),edge(-.083,.137),stone)
+      props.emit(edge(-.015,.137),edge(.015,.137),edge(0,.151),'#e0b659')
+     }
+     props.quad(V(x-.083,y+.025,z+.137),V(x+.083,y+.025,z+.137),V(x+.083,y+.055,z+.137),V(x-.083,y+.055,z+.137),stone)
+    }
     for(let j=0;j<10;j++){
      const v=j*pi/6-pi/4,X=x+.14*Math.cos(v),Y=y+.14*Math.sin(v)
      column(X,Y,footing(X,Y).z,.017,.04+.058*rng(j+723),stone)
@@ -453,6 +479,10 @@ function expanseScenery(terrain,rng){
      column(X,Y,footing(X,Y).z,.016+.018*rng(j+617),.042+.16*(1-j/18)*rng(j+712),
       crystal?(hot?'#b54935':ice?'#73b3d5':'#6d83bc'):stone,crystal?(hot?'#ffe453':'#abffff'):null)
     }
+   }
+   if(!water&&!hot&&!footing(x+.032,y-.21).wet){
+    const id=k===0&&(t===PLAIN||t===FOREST)?'wood':k===1?'herbs':'ore'
+    terrain.resources.push({key:src.i+'/wild/'+k,id,x:x+.032,y:y-.21})
    }
    const approach=V(x,y-.23,footing(x,y-.23).z)
    reserved.push({x,y,r:.34})
@@ -708,5 +738,91 @@ function wayside(terrain,center,forward,side,kind,sign){
    props.quad(point(.049,s*.303,.038),point(.049,s*.303,.018),point(.049,s*.328,.012),point(.049,s*.328,.038),'#317178')
   }
   for(let k=0;k<6;k++)box(.146,.30+k*.019,.009,.009,-.001,.011+.009*(k%3),'#a97040')
+ }
+}
+
+ 
+// Walkable landmarks use the actual triangulated floor, including inside
+// the covered gallery. Neither a new scene nor a coordinate jump is needed.
+function wildSite(t,k,x,y,stone,rng){
+ const {props,footing,roofs}=t
+ const kind=['camp','grove','gallery'][k-3]
+ const dry=t.t===SAND,cold=t.t===SNOW
+ const flag=world.countries[world.tiles[t.src.i][1]]?.color||'#a14730'
+ const point=(a,b,h=0)=>V(x+a,y+b,footing(x+a,y+b).z+h)
+ const site={x,y,kind,point:point(0,-.235),heading:0,name:kind==='camp'?'游侠营地':kind==='grove'?(dry?'星砂绿洲':cold?'霜鹿林':'月萤林'):'旧银矿道'}
+ t.wild.push(site)
+ t.places.splice(1+(k-3)*2,0,site)
+ t.reserved.push({x,y,r:.43})
+ const resource=(id,a,b)=>t.resources.push({key:t.src.i+'/'+kind+'/'+id,id,x:x+a,y:y+b})
+ function prism(a,b,w,d,z,h,color,solid=false){
+  const ring=H=>[[-w,-d],[w,-d],[w,d],[-w,d]].map(([u,v])=>point(a+u,b+v,H))
+  const base=ring(z),top=ring(h)
+  for(let i=0;i<4;i++)props.quad(base[i],base[(i+1)%4],top[(i+1)%4],top[i],color,.78+i*.08)
+  props.quad(...top,color)
+  if(solid)for(let i=1;i<=2;i++)roofs.put(top[0],top[i],top[i+1],color)
+ }
+ function spire(a,b,w,z,h,color,n=7){
+  const q=i=>point(a+w*Math.cos(i*2*pi/n),b+w*Math.sin(i*2*pi/n),z)
+  for(let i=0;i<n;i++)props.emit(q(i),q(i+1),point(a,b,h),color,.86+.16*Math.sin(i*2))
+ }
+ if(kind==='camp'){
+  for(const [a,b,col] of [[-.103,.018,flag],[.106,.041,'#d89c50'],[-.04,.157,'#45736d']]){
+   prism(a,b,.047,.049,-.009,.021,'#695037',true)
+   for(const s of [-1,1]){
+    props.quad(point(a,b-.061,.087),point(a,b+.061,.087),point(a+.058*s,b+.061),point(a+.058*s,b-.061),col,s<0?.79:1)
+    props.emit(point(a,b-.06,.086),point(a+.058*s,b-.06),point(a+.017*s,b-.06),'#f3d8a1')
+    props.emit(point(a,b+.059,.086),point(a+.058*s,b+.059),point(a,b+.059),col)
+   }
+   prism(a,b-.062,.002,.002,-.005,.102,'#643826')
+   props.emit(point(a,b-.062,.102),point(a,b-.062,.085),point(a+.041,b-.062,.093),col)
+  }
+  for(let i=0;i<20;i++){
+   const rim=j=>point(.105*Math.cos(j*pi/10),-.086+.082*Math.sin(j*pi/10),.0008)
+   props.emit(point(0,-.086,.0008),rim(i),rim(i+1),'#a38956')
+  }
+  for(let i=0;i<10;i++)prism(.024*Math.cos(i*.628),-.086+.024*Math.sin(i*.628),.007,.006,-.003,.008,stone)
+  for(const s of [-1,1])prism(s*.061,-.084,.008,.036,0,.013,'#79462a')
+  for(let i=0;i<4;i++)prism(.094+.022*(i%2),-.093+.022*Math.floor(i/2),.01,.01,0,.022+i*.004,'#ae7849')
+  resource('wood',-.091,-.136)
+ }else if(kind==='grove'){
+  for(let i=0;i<25;i++){
+   const angle=i*2.4,r=.194+.19*rng(844+i),a=r*Math.cos(angle),b=r*Math.sin(angle)
+   if(b<0&&Math.abs(a)<.085)continue
+   const h=.093+.105*rng(881+i)
+   prism(a,b,.008,.008,-.012,h*.73,'#503238',true)
+   for(let j=0;j<3;j++)spire(a,b,.068-j*.012,h*(.41+j*.21),h*(.93+j*.16),
+    cold?['#386476','#638a97','#e3f6ff'][j]:dry?['#567639','#799541','#b3b653'][j]:['#274c59','#23756c','#56ad9a'][j])
+  }
+  for(let i=0;i<64;i++){
+   const a=.28*Math.sin(i*7),b=.25*Math.cos(i*3)
+   spire(a,b,.006,0,.009+i%4*.003,i%3?'#b980f8':'#ffe792',4)
+  }
+  resource('herbs',.03,-.208)
+  resource('wood',-.14,.054)
+ }else{
+  // An earth-covered adit with a clear southern entry and timber ribs.
+  const start=-.135,step=.05
+  t.tunnels.push({x,y,from:start,to:start+8*step})
+  for(let i=0;i<8;i++){
+   const a=start+i*step,b=a+step
+   for(const s of [-1,1]){
+    prism(s*.067,a+.025,.014,.025,-.012,.096,i%2?'#62544e':'#52474a',true)
+    prism(s*.048,a,.004,.005,-.006,.083,'#815034',true)
+    props.quad(point(s*.063,a,.114),point(s*.063,b,.114),point(s*.22,b,-.009),point(s*.22,a,-.009),stone,.7+.15*(i%3))
+    prism(s*.015,a+.025,.0017,.025,.001,.003,'#63514a')
+   }
+   prism(0,a,.054,.005,.079,.089,'#7d492c')
+   prism(0,a+.025,.064,.025,.092,.115,'#60534c')
+   for(let j=-4;j<4;j++){
+    const u=j*.012,v=u+.012
+    props.quad(point(u,a,.00055),point(v,a,.00055),point(v,b,.00055),point(u,b,.00055),['#776253','#907560','#826a57'][(j+4+i)%3])
+   }
+   prism(0,a+.013,.026,.004,0,.0015,'#956f50')
+   if(i%2===0)prism(.04,a,.004,.004,.041,.058,'#ffca56')
+  }
+  prism(0,.268,.077,.008,-.007,.114,stone,true)
+  for(let i=0;i<12;i++)spire((i%6-2.5)*.015,.236+.014*(i%2),.013,0,.036+.05*rng(901+i),'#63b7c1')
+  resource('ore',.024,.197)
  }
 }

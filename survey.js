@@ -429,7 +429,9 @@ const survey=(()=>{
   const a=Math.sin(az),d=-Math.cos(az)
   // Raise the boom before it enters a slope or a roof immediately behind
   // the character. The atlas camera and its magnification remain untouched.
-  const eye=first?1-smooth(z/.23):0
+  const localPos=map.current.frame.toLocal(p.x,p.y)
+  const underground=localPos&&map.current.terrain.tunnels?.some(t=>Math.abs(localPos.x-t.x)<.055&&localPos.y-t.y>t.from-.018&&localPos.y-t.y<t.to)
+  const eye=first||underground?1-smooth(z/.23):0
   target.z-=.009*eye
   dist*=1-eye
   if(z<.65&&eye<1){
