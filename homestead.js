@@ -60,7 +60,7 @@ function farmViews(scene,map,model){
 function journeyMenus(sim,story,ui){
  const {text,option,panel,close,refresh,place}=ui
  const {names,recipes,crops}=Seasons
- const items=()=>Object.keys(names).filter(id=>sim.count(id)>0)
+
  function open(tab='行囊',msg=''){
   ui.pause()
   const {tile,terrain,local,inside}=place(),day=sim.calendar()
@@ -69,7 +69,7 @@ function journeyMenus(sim,story,ui){
    !terrain.reserved?.some(p=>Math.hypot(p.x-local.x,p.y-local.y)<p.r)
   const atFarm=farm&&Math.hypot(local.x-farm.x,local.y-farm.y)<.05
   panel.hidden=false;panel.replaceChildren()
-  text('strong','旅程手册　／　'+tab)
+  text('strong',tab)
   text('small',day.title+'　·　金铢 '+story.gold+'　体力 '+Math.floor(story.energy))
   const nav=document.createElement('div');nav.className='journalNav';panel.append(nav)
   for(const title of ['行囊','制作','田园','商路','居民','模型','见闻']){
@@ -81,12 +81,7 @@ function journeyMenus(sim,story,ui){
    const ok=fn();refresh();open(tab,ok?success:fail)
   })
   if(tab==='行囊'){
-   text('p',items().map(k=>names[k]+' × '+sim.count(k)).join('　')||'行囊空空')
-   if(story.bread)act('吃面包',()=>{if(!sim.change({bread:1}))return false;story.energy=Math.min(100,story.energy+35);return true},'恢复了体力。')
-   if(sim.count('tonic'))act('喝回春露',()=>{if(!sim.change({tonic:1}))return false;story.energy=100;return true})
-   for(const k of ['sickle','rune'])if(sim.count(k))act((sim.s.equipped===k?'卸下':'装备')+names[k],()=>{
-    sim.s.equipped=sim.s.equipped===k?null:k;return true
-   })
+   ui.pack.bag(panel)
    if(!inside&&openLand)act('采集 · 5 体力',()=>sim.gather(tile,biome.type),'已收入行囊。','仅限森林、平原和湿地，每块地每天一次，需要 5 点体力。')
    text('small','等待会推进制作和商店营业时间。过夜结算作物和牲畜。')
    act('等一小时',()=>{sim.advance(60);return true})

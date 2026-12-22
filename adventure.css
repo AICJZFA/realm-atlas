@@ -1,0 +1,129 @@
+/* Expedition interface */
+#survey{--gold:#e6c27d;--ink:#162324;--ivory:#f5ebcf;--edgeLine:1px solid #e8cb855c;--metal:#867048;--slab:linear-gradient(135deg,#253838fa,#131d21fa);font:15px/1.55 "Microsoft YaHei","PingFang SC",sans-serif;letter-spacing:.055em}
+#survey button{box-shadow:none;transition:color .14s,background-color .14s,border-color .14s}
+#survey :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#surveyStage:before{background:linear-gradient(rgb(5 15 45 / var(--night,0)),transparent 76%),linear-gradient(#639cc1,#cce1e2 28%,#ffedce 53%,#d6c5a5)}
+#survey.looking:after,#survey.looking #surveyBack,#survey .survey-loc,#survey:not(.distant) .survey-tools,#survey:not(.distant) .survey-bottom,#survey.flying #trail,#survey.distant #trail,#survey:has(#encounter:not([hidden])) :is(#trail,.survey-top,.survey-bottom,#realmLabels,#interact,#journalButton),#survey #trail [hidden]{display:none}
+#survey:not(.distant) #surveyBack{display:none}
+#survey:not(.distant) .survey-top{left:2.5vw;top:2.7vh;right:auto}
+#survey:not(.distant) .survey-id{padding:0;background:none;border:0;box-shadow:none;display:flex;flex-direction:column-reverse;color:#fff6d9;text-shadow:0 1px 4px #111,0 0 11px #15190f}
+#survey:not(.distant) #surveyMeta{font-size:12px;letter-spacing:.12em}
+#survey:not(.distant) #surveyName{font:bold 25px/1.55 "STKaiti","KaiTi","Songti SC",serif;letter-spacing:.14em}
+#survey:not(.distant) #surveyName:before{content:"◆";color:var(--gold);font-size:14px;vertical-align:middle;margin-right:10px}
+#survey:not(.distant) #journalButton{left:2.5vw;top:calc(2.7vh + 62px);padding:3px 9px;background:#142320bc;border-left:2px solid var(--gold);font-size:13px}
+#survey:not(.distant) #journalButton small{color:#fff1cc;font-size:12px}
+#trail{position:absolute;inset:0;pointer-events:none;color:var(--ivory);text-shadow:0 1px 3px #000;--radar:clamp(120px,12vw,182px)}
+#trail button{pointer-events:auto;color:inherit}
+#trail #mapKey{position:absolute;top:3vh;right:2.5vw;border-radius:50%;border:3px solid #362f21;width:var(--radar);height:var(--radar);padding:0;box-shadow:0 0 0 1px #c9af70,0 0 0 4px #1b2729ca,0 6px 17px #161a205c}
+#radar{border:2px solid #ffe0a0;border-radius:50%;pointer-events:none}
+#mapKey i,#mapKey em{position:absolute;font:bold 12px/22px Georgia,serif;color:#ffe19a;border:1px solid #d1b170;background:#1a292b;width:24px;height:24px;top:-12px;border-radius:50%;font-style:normal}
+#mapKey em{top:auto;bottom:1px;right:4px;border-radius:3px}
+#pinRange{position:absolute;right:3vw;top:calc(3vh + var(--radar) + 9px);color:#ffdb8b}
+#bearing,#loadout,#mouseHint,#aim{left:50%;position:absolute;transform:translateX(-50%);text-align:center}
+#bearing{top:3.2vh;font:600 15px/26px Georgia,serif;letter-spacing:.12em;display:flex;align-items:center;gap:13px}
+#bearing:after,#bearing:before{content:"";width:8vw;height:7px;border-top:1px solid #ffedc5bd;background:repeating-linear-gradient(90deg,#fff6ca90 0 1px,transparent 1px 14px);mask-image:linear-gradient(90deg,transparent,#000)}
+#bearing:after{transform:rotate(180deg)}
+#bearing b{position:absolute;left:50%;top:19px;font-size:9px;color:#ffe39e}
+#aim{top:50%;transform:translate(-50%,-50%);width:23px;height:23px;filter:drop-shadow(0 1px 1px #111) drop-shadow(0 0 1px #111);color:#fff}
+#aim:before,#aim:after,#aim i{content:"";position:absolute;inset:0;margin:auto;width:100%;height:2px;background:linear-gradient(90deg,currentColor 29%,transparent 29% 71%,currentColor 71%)}
+#aim:after{transform:rotate(90deg)}
+#aim i{width:3px;height:3px;background:currentColor;border-radius:50%}
+#aim.focus{color:#ffe176;transform:translate(-50%,-50%) rotate(45deg)}
+#aim.focus i{width:10px;height:10px;background:none;border:1px solid}
+#loadout{bottom:3.7vh}
+#belt,#bindings,#vitals,#mouseHint{padding:5px;background:#111e20db;border:1px solid #e6c27d88;box-shadow:0 4px 12px #07111444}
+#belt{display:flex;gap:4px}
+#mouseHint{bottom:calc(3.7vh + 74px);font-size:12px;padding:3px 12px;border:0}
+#handName{position:absolute;bottom:calc(100% + 44px);left:50%;transform:translateX(-50%);white-space:nowrap;font-weight:bold}
+#trail .itemTile,#encounter .itemTile{width:clamp(38px,3.9vw,57px);height:auto;aspect-ratio:1;padding:4px;margin:0;border:1px solid #92805c88;background:linear-gradient(135deg,#304041,#222b2e);border-radius:2px;color:#f5e6bd}
+.itemTile svg{width:86%;height:86%;filter:drop-shadow(0 2px 1px #0007);pointer-events:none}
+.itemTile i,.itemTile b{position:absolute;font:12px Georgia;top:0;left:3px;color:#ded8bc;text-shadow:1px 1px 2px #000}
+.itemTile b{inset:auto 4px 0 auto;font:bold 15px Georgia;color:white}
+.itemTile.spent svg{opacity:.38}
+#survey .itemTile.chosen,#encounter .chosen,#survey .itemTile:enabled:hover{background:#604d34;border-color:#ffda85;box-shadow:inset 0 0 0 2px #ad8648}
+.itemTile.worn:after{content:"◆";color:#82dcbc;position:absolute;right:2px;top:-2px;font-size:11px}
+#vitals,#bindings{position:absolute;bottom:3.7vh;padding:10px 15px;left:2.5vw;font-size:13px;min-width:184px}
+#stamina{font-family:Georgia}
+#purse{float:right;color:#ffd785}
+.track{margin-top:7px;height:6px;background:#0d161b}
+.track i{display:block;height:100%;background:linear-gradient(90deg,#439584,#badd9b);transition:width .25s}
+#bindings{left:auto;right:2.5vw;display:flex;gap:14px;min-width:0}
+#bindings button{padding:0;background:none;gap:7px}
+kbd{font:14px Georgia;border:1px solid #b5a480;color:#ffe5a9;padding:3px 5px}
+#survey #interact{bottom:30%;padding:.48rem 1.3rem;background:#102022de;color:var(--ivory);border:var(--edgeLine)}
+#survey:has(#encounter:not([hidden])) #surveyStage{filter:brightness(.53) blur(2px)}
+#survey #encounter{padding:26px 30px;width:min(620px,94vw);max-height:88dvh;top:50%;bottom:auto;transform:translate(-50%,-50%);background:var(--slab);color:var(--ivory);border:1px solid #c1a56b;outline:1px solid #d5b67077;outline-offset:-7px;box-shadow:0 16px 70px #060e15ad;scrollbar-color:#c2a267 #202b2e;line-height:1.65;letter-spacing:.04em}
+#survey #encounter:is(.journal,.chest){width:min(810px,94vw)}
+#survey #encounter.conversation{top:auto;bottom:6vh;transform:translateX(-50%);width:min(760px,94vw);max-height:66dvh}
+#survey:has(.conversation:not([hidden])) #surveyStage{filter:brightness(.85)}
+#encounter strong,#encounter h3{font:600 23px/1.5 Georgia,"STKaiti","KaiTi",serif;letter-spacing:.1em;color:#f4d99f;background:none;margin:0 0 .35em}
+#encounter strong:before{content:"✦";display:inline-block;font-size:.77em;margin-right:12px;color:#dbac56}
+#encounter p{font-size:15px;color:#fff5dd}
+#encounter small{font-size:13px;color:#c6c7af}
+#encounter button{border:1px solid #d9b67766;background:#304243;color:#ffedce;font-size:14px;min-height:32px}
+#encounter button:enabled:hover,#encounter .journalNav button:disabled{background:#d9bb80;color:#152323}
+#encounter .journalNav{gap:2px}
+#encounter .journalNav button{border:0;background:none;min-width:54px;white-space:nowrap}
+#encounter .packLayout,#encounter .chestPair{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;margin:20px 0}
+#encounter .chestPair{grid-template-columns:1fr 1fr}
+.packGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;align-content:start}
+.chestPair .packGrid{grid-template-columns:repeat(4,1fr)}
+#encounter .packGrid .itemTile{width:100%;min-height:0}
+#encounter .packGrid .itemTile:disabled{opacity:.65}
+.packInfo{padding:16px 18px;border-left:var(--edgeLine);background:#0b161933}
+.packInfo>svg{width:72px;height:72px;float:right}
+.packInfo p{min-height:45px}
+.bindSlots{display:flex;gap:3px}
+#encounter .bindSlots button{padding:0;flex:1;margin:0}
+#encounter .pref{justify-content:space-between;min-height:46px;border-bottom:1px solid #fff1cc1f}
+.pref input[type=range]{width:42%;margin-left:auto}
+.pref output{width:3.2em;color:#ffe2a7}
+.pref input[type=checkbox]{margin-left:auto;width:20px;height:20px}
+#encounter .pref input{accent-color:#e3bd7b}
+#survey #encounter.region{width:min(1240px,95vw);padding:15px 22px}
+#encounter .mapSheet{display:block;width:min(100%,108vh);height:auto;margin:auto;cursor:crosshair}
+.mapBar{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.mapBar h3,.mapBar small{margin-right:auto!important}
+#encounter .mapBar button{padding:5px 12px;margin:3px}
+@media(max-width:980px){#bindings button{font-size:0;gap:0}#bindings{gap:7px}#vitals{padding:6px;min-width:150px;font-size:11px}}
+@media(max-width:760px),(pointer:coarse){
+ #trail{--radar:89px}
+ #bearing,#mouseHint,#survey:not(.distant) #surveyMeta{display:none}
+ #survey:not(.distant) .survey-top{top:1.5vh}
+ #survey:not(.distant) #surveyName{font-size:18px}
+ #survey:not(.distant) #journalButton{top:calc(1.5vh + 35px)}
+ #vitals{top:calc(1.5vh + 66px);bottom:auto}
+ #bindings{right:3vw;bottom:72px}
+ #loadout{bottom:8px}
+ #belt{gap:2px;padding:3px}
+ #trail .itemTile{width:min(9.7vw,41px)}
+ #trail .itemTile i{display:none}
+ #survey:not(.distant) .survey-bottom{display:flex;left:50%;bottom:57px}
+ #survey:not(.distant) .survey-bottom button:not(#surveyView,#perspective){display:none}
+ #survey .survey-bottom small{display:none}
+ #survey #encounter .packLayout{display:block}
+ #encounter .packInfo{margin-top:10px}
+ #survey #encounter{padding:17px}
+ #encounter .chestPair{gap:8px}
+ #encounter .itemTile{padding:1px}
+ #survey #encounter.region{width:100%}
+ #encounter .mapSheet{max-height:none}
+ .phone #survey #encounter:not([hidden]){width:100%;height:100%;max-height:100%;inset:0;transform:none;padding:24px 15px}
+}
+
+#survey #encounter.trade{width:min(790px,94vw)}
+.market{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:16px}
+#encounter .market button{display:flex;align-items:center;gap:8px;width:100%;margin:3px 0;padding:4px 10px;text-align:left}
+.market b{margin-left:auto;color:#ffd785}
+#survey #encounter.conversation p{font:18px/1.7 Georgia,"Songti SC",SimSun,serif;border-left:2px solid #d3aa6a;padding:6px 15px;background:#ffffff06}
+@media(max-width:680px){.market{grid-template-columns:1fr;gap:6px}}
+
+
+#encounter .market{max-height:55dvh;overflow:auto;scrollbar-gutter:stable}
+#encounter .market h3{position:sticky;top:0;background:#1b2929;font-size:18px;padding:6px;z-index:1}
+#encounter .market button svg{width:32px;height:32px}
+#encounter .market button:hover b{color:inherit}
+#encounter .choices{border-top:1px solid #dfc08355;padding-top:10px;margin-top:12px;display:flex;flex-wrap:wrap;gap:6px}
+#encounter .choices button{margin:0}
+#encounter .choices button:last-child{margin-left:auto}
+

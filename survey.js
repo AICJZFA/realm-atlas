@@ -6,19 +6,101 @@ const survey=(()=>{
  const keys=new Set(),p=V(),ray=new T.Raycaster()
  let src,local,canvas,engine,pointer,go,screenW,screenH,overview,selected,origin
  let timeline=0,dir=0,last=0,tid=0,zoom=0,goal=0,yaw=0,pitch=.29,step=0,facing=0,moving=false
- let first=false
+ const prefs={click:false,sense:1,invert:false,fov:70,mark:true,mini:true,first:false}
+ try{Object.assign(prefs,JSON.parse(localStorage.getItem('atlas-controls-8')))}catch{}
+ const save=()=>{try{localStorage.setItem('atlas-controls-8',JSON.stringify(prefs))}catch{}}
+ const atlas=travelAtlas(),touch=()=>matchMedia('(pointer:coarse)').matches
+ let first=!!prefs.first,free=false,pending=false
+ const walkView=()=>box.open&&local&&!dir&&!local.life.talking&&goal<.38
+ function capture(temporary=false){
+  if((prefs.click&&!temporary)||touch()||locked()||pending||!box.open||local?.life.talking||goal>=.38)return
+  free=false
+  if(!stage.requestPointerLock)return
+  pending=true
+  try{stage.requestPointerLock()?.catch(()=>{pending=false})}catch{pending=false}
+ }
+ document.addEventListener('pointerlockerror',()=>pending=false)
+ function dismiss(){
+  local.life.close();stage.focus({preventScroll:true});start()
+  if(!free)capture()
+ }
+ function worldView(){
+  if(local.life.talking)local.life.close()
+  stopTravel();overviewReturn=true;leave()
+ }
+ function sheet(name){
+  if(!box.open||!local||dir)return
+  const life=local.life
+  if(life.talking){
+   if(life.mode===name)return dismiss()
+   life.close()
+  }
+  stopTravel();unlock();start()
+  if(name==='journal'){life.bag();return}
+  const panel=life.screen(name),{button,el}=Trail
+  if(name==='region'){
+   atlas.tick(local.map.current,p,yaw,life.people,true)
+   atlas.open(panel,dismiss,worldView)
+   return
+  }
+  el(panel,'strong','','操作与显示')
+  function control(title,key,min,max,step){
+   const row=el(panel,'label','pref')
+   el(row,'span','',title)
+   const input=el(row,'input','')
+   const value=el(row,'output','')
+   if(min===undefined){input.type='checkbox';input.checked=prefs[key]}
+   else{Object.assign(input,{type:'range',min,max,step,value:prefs[key]});value.value=prefs[key]}
+   input.oninput=()=>{
+    prefs[key]=min===undefined?input.checked:Number(input.value)
+    if(min!==undefined)value.value=input.value
+    save();start()
+   }
+  }
+  control('点击地面移动','click')
+  control('鼠标灵敏度','sense',.25,2.5,.05)
+  control('垂直反转','invert')
+  control('第一人称视野','fov',55,95,1)
+  control('显示准星','mark')
+  control('显示小地图','mini')
+  el(panel,'p','','默认移动鼠标环视，单击画面可锁定指针。启用点击移动后，左键选目的地，拖动转向。')
+  el(panel,'small','','WASD 移动　Shift 奔跑　V 人称　L 鼠标　E 或右键 互动　1–9 选物　F 使用　B 行囊　M 地图　空格 俯视　G 世界地图')
+  button(panel,'返回旅途',()=>{free=false;dismiss()})
+  button(panel,'世界地图',worldView)
+ }
+ $('#packKey').onclick=()=>sheet('journal')
+ $('#mapKey').onclick=()=>sheet('region')
+ $('#controlKey').onclick=()=>sheet('settings')
+ function hud(){
+  const life=local.life
+  box.classList.toggle('distant',goal>=.38)
+  box.classList.toggle('clickTravel',prefs.click)
+  $('#aim').hidden=!prefs.mark||(prefs.click&&!locked())||zoom>.38
+  $('#aim').classList.toggle('focus',!$('#interact').hidden)
+  $('#mapKey').hidden=!prefs.mini
+  $('#mouseHint').hidden=locked()||touch()
+  $('#mouseHint').textContent=prefs.click?'点击移动　·　拖动环视':free?'单击继续环视':'单击锁定鼠标　·　V 人称'
+  $('#stamina').textContent=life.stamina+' / 100'
+  $('#purse').textContent='◈ '+life.gold
+  $('#vitals i').style.width=life.stamina+'%'
+  const heading=((Math.round(-yaw*180/pi)%360)+360)%360
+  const dirs=['北','东北','东','东南','南','西南','西','西北']
+  $('#bearing span').textContent=dirs[Math.round(heading/45)%8]+'　'+String(heading).padStart(3,'0')+'°'
+  life.pack.draw()
+  if(prefs.mini&&zoom<.38)atlas.tick(local.map.current,p,yaw,life.people)
+ }
  const viewButton=$('#perspective'),lookButton=$('#look')
  const locked=()=>document.pointerLockElement===stage
  function unlock(){if(locked())document.exitPointerLock()}
  function toggleLook(){
+  if(!walkView())return
+  free=locked()
   if(locked())return unlock()
-  if(!local||dir||local.life.talking||goal>.38)return
-  pointer=null;stopTravel()
-  stage.requestPointerLock?.()?.catch(()=>{lookButton.textContent='请拖动环视'})
+  capture(true)
  }
  function perspective(){
   if(!local||dir||local.life.talking)return
-  first=!first;goal=outward=0
+  first=!first;prefs.first=first;save();goal=outward=0
   pitch=first?.04:.21
   viewButton.textContent=first?'第一人称':'第三人称'
   start()
@@ -26,17 +108,20 @@ const survey=(()=>{
  viewButton.onclick=perspective
  lookButton.onclick=toggleLook
  document.addEventListener('pointerlockchange',()=>{
+  pending=false
+  if(locked()&&(!box.open||local?.life.talking||goal>=.38)){unlock();return}
+  if(!locked()&&walkView())free=true
   box.classList.toggle('looking',locked())
   lookButton.textContent=locked()?'L 释放鼠标':'鼠标环视'
   if(!locked()&&box.open)stopTravel()
  })
  function rotate(dx,dy){
-  yaw-=dx*.0029
-  pitch=clamp(pitch+dy*.0029,first?-1.42:-.92,1.42)
+  yaw-=dx*.0029*prefs.sense
+  pitch=clamp(pitch+dy*.0029*prefs.sense*(prefs.invert?-1:1),first?-1.42:-.92,1.42)
   start()
  }
  document.addEventListener('mousemove',e=>{
-  if(locked()&&local&&!dir&&!local.life.talking)rotate(e.movementX,e.movementY)
+  if(walkView()&&(locked()||!free&&!prefs.click&&!touch()&&e.target===stage))rotate(e.movementX,e.movementY)
  })
  let route=[],destination
  let lastVisit,lastTap,overviewReturn=false
@@ -169,13 +254,13 @@ const survey=(()=>{
  function bindLife(){
   stopTravel()
   const life=local.life
-  life.resume=()=>{back.focus({preventScroll:true});start()}
+  life.resume=()=>{stage.focus({preventScroll:true});if(!life.talking&&!free)capture();start()}
   life.roomChanged=h=>{
    box.classList.toggle('indoors',!!h)
    if(h)$('#surveyName').textContent=h.name
    else showInfo()
   }
-  life.use=()=>{back.focus({preventScroll:true});stopTravel();life.interact();start()}
+  life.use=()=>{stage.focus({preventScroll:true});stopTravel();life.interact();start()}
   life.walk=f=>{
    stopTravel()
    go=local.map.current.frame.toWorld(f.x,f.y).setZ(0);goal=0;start()
@@ -185,14 +270,14 @@ const survey=(()=>{
    const patch=local.map.current,frame=patch.frame,q=place.point
    const target=frame.toWorld(q.x,q.y)
    if(local.map.blocked(target.x,target.y))return
-   back.focus({preventScroll:true});stopTravel()
+   stage.focus({preventScroll:true});stopTravel()
    p.copy(target);local.map.advance(p)
    const aim=frame.toWorld(q.x-.05*Math.sin(place.heading),q.y+.05*Math.cos(place.heading))
    yaw=facing=Math.atan2(p.x-aim.x,aim.y-p.y);pitch=.18
    goal=outward=0;lastTap=null;start()
   }
   life.choose=item=>{
-   back.focus({preventScroll:true})
+   stage.focus({preventScroll:true})
    stopTravel()
    const patch=local.map.current,town=patch.terrain.town,frame=patch.frame
    const q=frame.toLocal(p.x,p.y),end=frame.toLocal(item.pos.x,item.pos.y)
@@ -223,12 +308,13 @@ const survey=(()=>{
   civil=true;returnReady=false;lastTap=null;overviewReturn=false
   overview=src.camera.clone()
   stage.prepend(canvas)
-  box.showModal();dimensions()
+  box.showModal();stage.focus({preventScroll:true});dimensions()
   outward=0;zoom=goal=0;timeline=0;dir=1;moving=false
   pointer=null;go=null
   box.classList.add('flying')
   $('#surveyMode').textContent='正在接近地表'
   try{load()}catch(e){finish();throw e}
+  free=false;viewButton.textContent=first?'第一人称':'第三人称';capture()
   last=performance.now();animate(last)
  }
  function locate(){
@@ -256,6 +342,7 @@ const survey=(()=>{
   dimensions()
  }
  function finish(){
+  unlock();atlas.reset();pointer=null
   cancelAnimationFrame(tid);tid=0;dir=0
   if(!returnReady)locate()
   const q=local?.map.current.frame.toLocal(p.x,p.y)
@@ -277,7 +364,7 @@ const survey=(()=>{
  function leave(){
   unlock()
   if(!box.open||dir<0)return
-  if(local.life.talking){local.life.close();start();return}
+  if(local.life.talking){dismiss();return}
 
   if(dir===1||speed()>1)return finish()
   dir=-1;go=null;keys.clear()
@@ -432,7 +519,7 @@ const survey=(()=>{
   const localPos=map.current.frame.toLocal(p.x,p.y)
   const underground=localPos&&map.current.terrain.tunnels?.some(t=>Math.abs(localPos.x-t.x)<.055&&localPos.y-t.y>t.from-.018&&localPos.y-t.y<t.to)
   const eye=first||underground?1-smooth(z/.23):0
-  target.z-=.009*eye
+  target.z+=.029*(1-eye)*close-.009*eye
   dist*=1-eye
   if(z<.65&&eye<1){
    const town=map.current.terrain.town
@@ -462,7 +549,7 @@ const survey=(()=>{
    }
   }
   if(eye>0){
-   camera.fov+=21*eye;camera.near=.003;camera.updateProjectionMatrix()
+   camera.fov+=(prefs.fov-48)*eye;camera.near=.003;camera.updateProjectionMatrix()
   }
   camera.position.copy(target).addScaledVector(V(a*Math.cos(elev),d*Math.cos(elev),Math.sin(elev)),dist)
   camera.rotation.set(pi/2-elev,0,az,'ZXY')
@@ -494,8 +581,8 @@ const survey=(()=>{
   }
   if(dir>=0)local.map.pump()
   if(!dir&&!local.life.talking)move(dt)
-  if(locked()&&(goal>.38||local.life.talking))unlock()
-  local.life.tick(p,dt)
+  if(locked()&&(goal>=.38||local.life.talking))unlock()
+  local.life.tick(p,dt,!dir&&zoom<.38&&(!prefs.click||locked())&&!touch()?camera:null)
   if(dir<0&&timeline<.32&&!returnReady)reverseFlight()
   const blend=1-Math.exp(-dt*9)
   zoom+=blend*(goal-zoom)
@@ -507,6 +594,7 @@ const survey=(()=>{
   }
   cloud.style.opacity=smooth(1-Math.abs(timeline-.32)/.095)
   if(!dir){
+   hud()
    const quarter=local.terrain.places&&local.terrain.town&&Math.hypot(p.x-local.map.current.frame.origin.x,p.y-local.map.current.frame.origin.y)<1.1*walkScale
    const framed=quarter&&zoom>=.73&&zoom<=.805
    $('#surveyQuarter').hidden=!quarter||framed
@@ -547,21 +635,19 @@ const survey=(()=>{
  $('#surveyQuarter').onclick=()=>{outward=0;goal=.75;start()}
  $('#surveyReset').onclick=reset
  $('#surveyLayer').onclick=()=>{civil=!civil;load(true);start()}
- $('#journalButton').onclick=()=>{
-  if(!local||dir)return
-  stopTravel()
-  if(local.life.talking)local.life.close()
-  else local.life.bag()
-  start()
- }
+ $('#journalButton').onclick=()=>sheet('journal')
  $('#surveyNote').onclick=()=>edit('note')
  $('#surveyIn').onclick=()=>zoomSurface(-.15)
  $('#surveyOut').onclick=()=>zoomSurface(.15)
  stage.oncontextmenu=e=>e.preventDefault()
+ stage.onmousedown=e=>{
+  if(walkView()&&locked()&&e.button===2){e.preventDefault();local.life.use()}
+ }
  stage.onpointerdown=e=>{
   if(dir||pointer||local.life.talking||locked())return
-  if(e.pointerType==='mouse'&&e.button===2&&goal<=.38){
-   e.preventDefault();toggleLook();return
+  if(e.pointerType==='mouse'&&goal<.38){
+   if(e.button===2){e.preventDefault();local.life.use();return}
+   if(!prefs.click){capture();return}
   }
   stage.setPointerCapture(e.pointerId)
   pointer={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false}
@@ -596,31 +682,44 @@ const survey=(()=>{
   if(local?.life.talking)return
   e.preventDefault()
   const delta=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?screenH:1)
-  zoomSurface(clamp(delta*.002,-.4,.4))
+  if(locked()&&goal<.38&&!e.ctrlKey)local.life.pack.scroll(Math.sign(delta))
+  else zoomSurface(clamp(delta*.002,-.4,.4))
  }
- box.oncancel=e=>{e.preventDefault();if(locked())unlock();else leave()}
- box.onkeydown=e=>{
+ box.oncancel=e=>e.preventDefault()
+ document.addEventListener("keydown",e=>{
+  if(!box.open)return
   e.stopPropagation()
   if(dir)return
-  if(e.code==='Escape'){e.preventDefault();if(locked())unlock();else leave();return}
-  if(e.target.matches('input,select,textarea'))return
-  if(e.code==='KeyB'){
+  if(e.code==='Escape'){
    e.preventDefault()
-   if(!e.repeat){stopTravel();if(local.life.talking)local.life.close();else local.life.bag();start()}
+   if(local.life.talking)dismiss()
+   else if(locked()){free=true;unlock()}
+   else if(goal>=.38){goal=outward=0;capture();start()}
+   else sheet('settings')
+   return
+  }
+  if(e.target.matches('input,select,textarea'))return
+  if(e.repeat&&!['KeyW','KeyA','KeyS','KeyD'].includes(e.code))return
+  if(e.code==='KeyP'||e.code==='KeyM'||e.code==='KeyB'||e.code==='KeyI'){
+   e.preventDefault()
+   sheet(e.code==='KeyP'?'settings':e.code==='KeyM'?'region':'journal')
    return
   }
   if(local.life.talking)return
+  if(e.code==='KeyG'){worldView();return}
+  if(/^Digit[1-9]$/.test(e.code)){local.life.pack.select(+e.code[5]-1);return}
+  if(e.code==='KeyF'){local.life.pack.use();return}
   if(e.code==='KeyV'||e.code==='KeyL'){
    e.preventDefault()
    if(!e.repeat)(e.code==='KeyV'?perspective:toggleLook)()
    return
   }
   if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)local.life.use();return}
-  if(!local.life.inside&&e.code==='Space'&&!e.repeat){e.preventDefault();toggleView()}
+  if(!local.life.inside&&e.code==='Space'&&!e.repeat){e.preventDefault();toggleView();if(goal===0)capture()}
   if(!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowRight','ArrowLeft','ShiftLeft','ShiftRight'].includes(e.code))return
   e.preventDefault();keys.add(e.code);start()
- }
- box.onkeyup=e=>keys.delete(e.code)
+ },true)
+ document.addEventListener("keyup",e=>keys.delete(e.code),true)
  window.addEventListener('blur',stopTravel)
  window.addEventListener('resize',()=>{if(box.open){dimensions();start()}})
  function pinch(a,b){

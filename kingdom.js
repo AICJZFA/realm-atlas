@@ -410,7 +410,7 @@ function streetNetwork(street,links,radii,walls,paved,routes,grid){
   result.push(a)
   return result.reverse()
  }
- return {path,nodes,exits}
+ return {path,nodes,edges,exits}
 }
 
 // The x axis follows a real shared gate. Draw the graph and split frontage

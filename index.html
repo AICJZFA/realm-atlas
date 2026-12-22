@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>疆域 // 轨道战术终端</title><link rel="icon" href="data:,"><link rel="stylesheet" href="terminal.css?v=wild7"><link rel="stylesheet" href="survey.css?v=wild7">
-<link rel="stylesheet" href="mobile.css?v=wild7">
+<title>疆域 // 轨道战术终端</title><link rel="icon" href="data:,"><link rel="stylesheet" href="terminal.css?v=trail8"><link rel="stylesheet" href="survey.css?v=trail8">
+<link rel="stylesheet" href="mobile.css?v=trail8"><link rel="stylesheet" href="adventure.css?v=trail8">
 <body>
 <div id="phoneHead"><button id="menu">☰　疆域</button><button id="viewMode">球体</button><button id="undoTap">撤销</button><button id="redoTap">重做</button></div>
 <div id="sheet" hidden><div id="sheetBar"><button id="grip">收起</button><button id="visit">进入地块</button></div></div>
@@ -27,7 +27,17 @@
 <input type="file" accept=".json" hidden><dialog><form></form></dialog>
 <dialog id="survey" aria-label="地表漫游">
  <div id="stick" aria-label="移动摇杆"><i></i></div><button id="sprint" aria-pressed="false">奔跑</button>
- <div id="surveyStage"></div>
+ <div id="surveyStage" tabindex="-1"></div>
+ <div id="trail">
+  <div id="bearing"><span></span><b>◆</b></div>
+  <button id="mapKey" title="地区地图 M"><canvas width="340" height="340" id="radar"></canvas><i>北</i><em>M</em></button>
+  <div id="pinRange"></div>
+  <div id="aim"><i></i></div>
+  <div id="loadout"><div id="handName" hidden></div><div id="belt"></div></div>
+  <div id="vitals"><div><b>体力</b> <span id="stamina"></span>　<span id="purse"></span></div><div class="track"><i></i></div></div>
+  <div id="bindings"><button id="packKey"><kbd>B</kbd> 行囊</button><button id="controlKey"><kbd>P</kbd> 设置</button></div>
+  <div id="mouseHint">单击环视　·　V 切换人称</div>
+ </div>
  <svg id="surveyLocator" aria-hidden="true">
   <path id="longRoads" fill="none" stroke="#ffe0a0" stroke-width="1.5" stroke-linejoin="round"/>
   <polygon id="surveyOutline"/>
@@ -44,10 +54,10 @@
   <button id="surveyLayer">查看自然地形</button>
   <button id="surveyNote">编辑地块</button>
  </div>
- <button id="journalButton" title="旅程手册（B）">▤　旅程手册　<small id="journeyClock"></small></button><div id="encounter" hidden></div><button id="interact" class="primary" hidden></button><div class="survey-bottom">
+ <button id="journalButton" title="旅程手册（B）"><small id="journeyClock"></small></button><div id="encounter" hidden></div><button id="interact" class="primary" hidden></button><div class="survey-bottom">
   <div><button id="surveyOut" aria-label="拉远">−</button><button id="surveyQuarter" hidden>街区</button><button id="surveyView" class="primary">俯视全图</button><button id="surveyIn" aria-label="拉近">＋</button><button id="perspective" title="V 切换第一或第三人称">第三人称</button><button id="look" title="L 捕获或释放鼠标">鼠标环视</button><button id="surveyReset">复位</button></div>
-  <small>WASD 移动　/　Shift 奔跑　/　V 人称　/　L 环视　/　E 互动　/　B 手册　/　空格 俯视　/　Esc 释放或返回</small>
+  <small>M 地图　·　空格 回到人物　·　G 返回世界</small>
  </div>
 </dialog>
-<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=wild7"></script><script src="grid.js?v=wild7"></script><script src="terrain.js"></script><script src="biomes.js?v=wild7"></script><script src="geography.js?v=wild7"></script><script src="world.js?v=wild7"></script><script src="civilization.js?v=wild7"></script><script src="projection.js"></script><script src="relief.js?v=wild7"></script><script src="landscapes.js?v=wild7"></script><script src="settlements.js"></script><script src="urban.js?v=wild7"></script><script src="modules.js?v=wild7"></script><script src="civic-editor.js?v=wild7"></script><script src="spin.js?v=wild7"></script><script src="entities.js?v=wild7"></script><script src="realm-views.js?v=wild7"></script><script src="kingdom.js?v=wild7"></script><script src="seasons.js?v=wild7"></script><script src="commerce.js?v=wild7"></script><script src="homestead.js?v=wild7"></script><script src="wild-life.js?v=wild7"></script><script src="realm-life.js?v=wild7"></script><script src="travel.js?v=wild7"></script><script src="survey-land.js?v=wild7"></script><script src="expanse.js?v=wild7"></script><script src="survey-model.js?v=wild7"></script><script src="survey.js?v=wild7"></script><script src="terminal.js?v=wild7"></script><script src="mobile.js?v=wild7"></script></body></html>
+<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=trail8"></script><script src="grid.js?v=trail8"></script><script src="terrain.js"></script><script src="biomes.js?v=trail8"></script><script src="geography.js?v=trail8"></script><script src="world.js?v=trail8"></script><script src="civilization.js?v=trail8"></script><script src="projection.js"></script><script src="relief.js?v=trail8"></script><script src="landscapes.js?v=trail8"></script><script src="settlements.js"></script><script src="urban.js?v=trail8"></script><script src="modules.js?v=trail8"></script><script src="civic-editor.js?v=trail8"></script><script src="spin.js?v=trail8"></script><script src="entities.js?v=trail8"></script><script src="realm-views.js?v=trail8"></script><script src="kingdom.js?v=trail8"></script><script src="seasons.js?v=trail8"></script><script src="commerce.js?v=trail8"></script><script src="homestead.js?v=trail8"></script><script src="wild-life.js?v=trail8"></script><script src="realm-life.js?v=trail8"></script><script src="travel.js?v=trail8"></script><script src="survey-land.js?v=trail8"></script><script src="expanse.js?v=trail8"></script><script src="survey-model.js?v=trail8"></script><script src="adventure.js?v=trail8"></script><script src="survey.js?v=trail8"></script><script src="terminal.js?v=trail8"></script><script src="mobile.js?v=trail8"></script></body></html>
 

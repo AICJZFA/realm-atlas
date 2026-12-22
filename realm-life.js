@@ -19,6 +19,7 @@ function realmLife(scene,map,model,hardware){
  function persist(){
   try{localStorage.setItem(saveKey,Realm.encode(story))}catch(e){console.warn('旅程保存失败',e)}
  }
+ const pack=Trail.inventory(sim,story,persist)
  const room=new T.Group(),people=new T.Group()
  scene.add(room,people)
  let patch,items=[],inside=null,near=null,active=null,elapsed=0,loaded,host,lid
@@ -72,32 +73,31 @@ function realmLife(scene,map,model,hardware){
   center.z+=(h.level*(h.loft?.top||0))*walkScale
   room.matrix.setPosition(center);room.matrixWorldNeedsUpdate=true
  }
- function close(){panel.hidden=true;active=null;persist()}
+ function close(){panel.hidden=true;active=null;panel.className='';persist()}
+ function screen(kind){
+  active=kind;panel.className=kind;panel.replaceChildren();panel.hidden=false;panel.scrollTop=0
+  return panel
+ }
  const text=(tag,str)=>{const e=document.createElement(tag);e.textContent=str;panel.append(e)}
  const option=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{fn();persist()};panel.append(b)}
- const journal=journeyMenus(sim,story,{text,option,panel,
-  pause(){active='journal'},walk:f=>api.walk(f),
+ const journal=journeyMenus(sim,story,{text,option,panel,pack,
+  pause(){screen('journal')},walk:f=>api.walk(f),
   place(){return {tile:patch.id,terrain:patch.terrain,inside,local:patch.frame.toLocal(player.x,player.y)}},
   refresh(){farms.update(sim);api.resume()},
   close(){close();api.resume()}
  })
  function inspect(kind,msg){
-  active=kind;panel.hidden=false;panel.replaceChildren()
+  screen(kind)
   const key=inside?.rooms[inside.level].fixtures[0].key
-  const chest=story.chests.get(key)||{bread:1,herbs:1}
   text('strong',Realm.labels[kind]+(inside?'　／　'+inside.name:''))
-  text('small','金铢 '+story.gold+'　面包 '+story.bread+'　月草 '+story.herbs+'　体力 '+Math.round(story.energy))
+  if(kind!=='chest')text('small','金铢 '+story.gold+'　面包 '+story.bread+'　月草 '+story.herbs+'　体力 '+Math.round(story.energy))
   const again=str=>inspect(kind,str)
   if(msg)text('p',msg)
   if(kind==='chest'){
    const locked=inside.keep&&(story.trust.get(inside.host.key)||0)<2
    if(locked)text('p','这是管家的私人物品。与管家的好感达到 2 后可以使用。')
    else{
-    text('p','箱内　'+(Object.keys(Seasons.names).filter(id=>chest[id]).map(id=>Seasons.names[id]+' × '+chest[id]).join('　')||'空'))
-    for(const [id,name] of Object.entries(Seasons.names))for(const sign of [1,-1]){
-     if(!(sign===1?chest[id]:sim.count(id)))continue
-     option((sign===1?'取出':'存放')+name,()=>again(sim.store(key,id,sign)?'':'空间不足'))
-    }
+    pack.chest(panel,key)
    }
   }else if(kind==='shelf'){
    text('p','《北地行记》　白霜封山时，旅人把月草捣碎，在药房的炼金台上调成回春露。')
@@ -115,8 +115,37 @@ function realmLife(scene,map,model,hardware){
   }
   option(kind==='chest'?'关上木箱':'收起',()=>{close();api.resume()})
  }
+ function trade(n,town,msg){
+  const scroll=panel.querySelector('.market')?.scrollTop||0
+  screen('trade')
+  text('strong',n.name+'　·　交易所')
+  text('small','金铢 '+story.gold+'　'+(msg||'每次交易一件，价格随城镇库存变化。'))
+  const stock=sim.league.towns.get(town)?.data.stock
+  const pair=Trail.el(panel,'div','market')
+  for(const buy of [true,false]){
+   const list=Trail.el(pair,'div','')
+   Trail.el(list,'h3','',buy?'购入 · 商人货架':'售出 · 我的行囊')
+   for(const id of Object.keys(Seasons.prices)){
+    const count=buy?stock?.[id]:sim.count(id)
+    if(count===0||(!buy&&!count))continue
+    const price=sim.price(town,id,buy),name=Seasons.names[id]
+    const item=Trail.button(list,'',()=>{
+     const ok=sim.calendar().open&&sim.trade(town,id,buy)
+     persist();pack.draw()
+     trade(n,town,ok?(buy?'购入':'售出')+name+' × 1':'未成交，请检查时间、金铢与库存。')
+    })
+    item.insertAdjacentHTML('beforeend',Trail.icon(id))
+    Trail.el(item,'span','',name+(count==null?'':' × '+count))
+    Trail.el(item,'b','','◈ '+price)
+   }
+   if(list.children.length===1)Trail.el(list,'small','','空空如也')
+  }
+  pair.scrollTop=scroll
+  option('继续交谈',()=>talk(n))
+  option('告辞',()=>{close();api.resume()})
+ }
  function talk(n,msg){
-  active=n;panel.hidden=false;panel.replaceChildren()
+  screen('conversation');active=n
   const key=n.key,trust=story.trust.get(key)||0
   text('strong',n.name+'　／　'+n.job)
   text('small','好感 '+trust+'　金铢 '+story.gold+'　月草 '+story.herbs)
@@ -155,15 +184,8 @@ function realmLife(scene,map,model,hardware){
   }
   if(!n.duty&&['商旅','炼金师','店主'].includes(n.job)){
    const marketTile=n.tradeTile??patch.id
-   if(date.open){
-    for(const id of Object.keys(Seasons.prices).filter(id=>sim.league.towns.get(marketTile)?.data.stock[id]!==0)){
-     const price=sim.price(marketTile,id,true)
-     option('买'+Seasons.names[id]+' · '+price+' 金铢',()=>talk(n,sim.trade(marketTile,id,true)?'收好你的货物。':'金铢不足或行囊已满。'))
-    }
-    for(const id of Object.keys(Seasons.prices))if(sim.count(id)){
-     option('卖'+Seasons.names[id]+' · '+sim.price(marketTile,id,false)+' 金铢',()=>talk(n,sim.trade(marketTile,id,false)?'成交。':'没有可出售的物品。'))
-    }
-   }else text('p','今天打烊了，明早七点再来吧。')
+   if(date.open)option('看看货物',()=>trade(n,marketTile))
+   else text('p','今天打烊了，明早七点再来吧。')
   }
   if(!n.duty&&!story.task&&!story.cleared.has(key))option('接受委托',()=>{
    story.task={key,name:n.name};talk(n,'请替我带来一束月草。我愿意付八枚金铢。')
@@ -173,8 +195,10 @@ function realmLife(scene,map,model,hardware){
    sim.change({herbs:1},{gold:8});story.trust.set(key,trust+3);story.task=null;story.cleared.add(key);talk(n,'愿星辰照亮你的旅程。收下这八枚金铢吧。')
   })
   option('告辞',()=>{close();api.resume()})
+  const choices=Trail.el(panel,'div','choices')
+  choices.append(...panel.querySelectorAll(':scope > button'))
  }
- function tick(p,dt){
+ function tick(p,dt,camera){
   if(patch!==map.current)setup(map.current)
   player=p
   if(!active){
@@ -216,20 +240,38 @@ function realmLife(scene,map,model,hardware){
   if(entered?.shell)entered.shell.visible=false
   interior(entered||closest)
   if(inside!==entered){inside=entered;api.roomChanged(inside)}
-  let best=Infinity
+  let best=Infinity,score=Infinity
+  // Score the visible vertical extent of a door or character relative to
+  // the sight line. Retain the original proximity and room checks.
+  function aim(pos,height){
+   if(!camera)return 0
+   const foot=pos.clone().project(camera)
+   const head=pos.clone().add(V(0,0,height)).project(camera)
+   if(foot.z>1||head.z>1)return Infinity
+   const dy=Math.max(0,foot.y,-head.y)
+   return Math.hypot(head.x*camera.aspect,dy)
+  }
   for(const n of items){
    if(n.kind==='npc'&&(inside!==n.house||inside&&inside.level!==n.floor))continue
    if(n.kind==='house'&&inside&&(n!==inside||inside.level))continue
    const l=n.kind==='npc'?null:n.coords(q.x,q.y)
    const d=n.kind==='npc'?Math.hypot(p.x-n.pos.x,p.y-n.pos.y)/walkScale:Math.hypot(l.x,l.y-n.b)
    const range=modelLibrary.rules(l?'door':'citizen')?.reach/parcelRadiusM||n.entrance?.reach||.046
-   if(d<Math.min(best,range*(modelLibrary.rules('hero')?.reach||1))&&(!l||Math.abs(l.x)<.032)){best=d;near=n}
+   if(d>=range*(modelLibrary.rules('hero')?.reach||1)||l&&Math.abs(l.x)>=.032)continue
+   const error=aim(n.pos,l?n.entrance.height*walkScale:.088)
+   const rank=d+.065*error
+   if(rank<score&&(error<.47||d<.012)){best=d;score=rank;near=n}
   }
   if(inside){
    const local=inside.coords(q.x,q.y)
    const zone=modelLibrary.zone(inside,local,'交互')
    const f=zone?{object:zone.label||zone.action,binding:zone}:Realm.target(inside,local)
-   if(f&&!(near?.kind==='npc'&&best<.012&&f.action==='talk'))near=f.action==='talk'?host:f
+   if(f&&!(near?.kind==='npc'&&best<.012&&f.action==='talk')){
+    const at=f.x==null?null:inside.p(f.x*1.92*inside.w,-f.y*1.94*inside.b,0)
+    const pos=at&&point(at)
+    if(pos)pos.z+=inside.level*(inside.loft?.top||0)*walkScale
+    if(!pos||aim(pos,.09)<.8||!near)near=f.action==='talk'?host:f
+   }
   }
   const find=wild.tick(q,elapsed,active?0:dt,date)
   if(!inside&&!near&&find)near=find
@@ -292,7 +334,7 @@ function realmLife(scene,map,model,hardware){
  }
  function useDefault(n){
   if(n.action==='wild'){
-   active='wild';panel.hidden=false;panel.replaceChildren()
+   screen('wild')
    if(n.node){
     const done=sim.forage(n.node,true),wait=sim.forage(n.node)
     text('strong',done?Seasons.names[n.node.id]+' × 1 已放入行囊':'暂时无法采集')
@@ -326,7 +368,9 @@ function realmLife(scene,map,model,hardware){
   if(n.kind)option(n.kind==='npc'?'交谈':n.open?'关门':'开门',()=>{close();useDefault(n);api.resume()})
   if(action==='查看')option('收起',()=>{close();api.resume()})
  }
- const api={tick,draw,close,bag:()=>journal(modelLibrary.rules('hero')?.action==='制作'?'制作':'行囊'),interact,
+ const api={tick,draw,close,screen,pack,journal,
+  get people(){return items},get mode(){return active},get stamina(){return Math.round(story.energy)},get gold(){return story.gold},
+  bag:()=>journal(modelLibrary.rules('hero')?.action==='制作'?'制作':'行囊'),interact,
   obstructs(x,y,X,Y){
    const radius=modelLibrary.rules('citizen')?.radius
    if(!radius)return false
