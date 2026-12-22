@@ -2,6 +2,7 @@
 
 function surveyScene(src,civil){
  const scene=new T.Scene(),hardware=!!src.renderer
+ const leaves=hardware?understory():null
  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true})
  // World-space grain keeps surfaces detailed at walking distance without texture assets.
  if(hardware)material.onBeforeCompile=shader=>{
@@ -24,7 +25,15 @@ function surveyScene(src,civil){
    float fade=1.-smoothstep(1.6,6.,distance(cameraPosition,vLand));
    float grain=fieldNoise(uvLand*6.)*.54+fieldNoise(uvLand*31.)*.30+fieldNoise(uvLand*190.)*.16;
    diffuseColor.rgb*=1.+fade*(grain-.55)*.76;
+   if(diffuseColor.g>diffuseColor.r*1.05 && diffuseColor.g>diffuseColor.b*1.38){
+    float growth=fieldNoise(uvLand*14.)*.54+fieldNoise(uvLand*67.)*.3+fieldNoise(uvLand*243.)*.16;
+    diffuseColor.rgb*=mix(vec3(.52,.60,.63),vec3(1.46,1.29,1.15),smoothstep(.23,.77,growth));
+   }
    vec3 slope=abs(normalize(cross(dFdx(vLand),dFdy(vLand))));
+   if(slope.z<.33 && diffuseColor.r>diffuseColor.g*1.5 && diffuseColor.g>diffuseColor.b*1.25){
+    float grainWood=fieldNoise(vec2(185.*(vLand.x+vLand.y),7.*vLand.z));
+    diffuseColor.rgb*=1.+fade*(grainWood-.54)*.84;
+   }
    if(slope.z>.95 && diffuseColor.r>diffuseColor.g*1.48 && diffuseColor.g>diffuseColor.b*1.25){
     vec2 p=uvLand*vec2(38.,65.);
     p.x+=mod(floor(p.y),2.)*.5;
@@ -108,6 +117,8 @@ function surveyScene(src,civil){
  function releaseDetail(patch){
   if(!patch.detail)return
   scene.remove(patch.detail)
+  patch.leafMesh?.geometry.dispose()
+  patch.leafSource=patch.leafMesh=null
   patch.detail.geometry.dispose()
   patch.detail=null;patch.canopy=null;patch.detailFrame=null
   patch.terrain.obstacles=[]
@@ -132,6 +143,7 @@ function surveyScene(src,civil){
    frame.toWorld(data.pos[j],data.pos[j+1],data.pos[j+2]+source.baseZ,v).toArray(pos,j)
   patch.detailAt=local;patch.detailFrame=frame
   patch.detail=mesh(scene,{...data,pos})
+  leaves?.build(patch,data,trees)
   terrain.obstacles=trees
   for(const tree of trees)tree.tip=frame.toWorld(tree.x,tree.y,tree.z+tree.height+source.baseZ)
   patch.canopy=trees.length?pos:null
@@ -155,6 +167,12 @@ function surveyScene(src,civil){
      Math.hypot(at.x+t*dx-q.x,at.y+t*dy-q.y)<tree.crown*walkScale+.041
     if(!!hide===!!tree.hidden)continue
     tree.hidden=hide
+    if(tree.cardEnd){
+     const pos=patch.leafMesh.geometry.attributes.position
+     if(hide)pos.array.fill(0,tree.cardStart,tree.cardEnd)
+     else pos.array.set(patch.leafSource.subarray(tree.cardStart,tree.cardEnd),tree.cardStart)
+     pos.needsUpdate=true
+    }
     if(hide)attr.array.fill(0,tree.start,tree.end)
     else attr.array.set(patch.canopy.subarray(tree.start,tree.end),tree.start)
     attr.needsUpdate=true
@@ -201,26 +219,52 @@ function surveyScene(src,civil){
  const life=realmLife(scene,map,model,hardware)
  const actor=group(scene),body=group(actor),limbs=[]
  actor.scale.setScalar(.083)
- const coat='#267077',dark='#243441',brown='#783f2b',brass='#f4b74e',scarf='#c93d29'
- model(body,(s,box)=>{
-  s(0,0,.195,.125,.312,.235,coat,8,.78)
-  s(0,0,.16,.133,.511,.155,coat,8,1.15)
-  s(0,0,.181,.136,.421,.05,brown)
-  s(0,0,.172,.161,.651,.075,scarf,9)
-  s(0,.027,.133,.12,.732,.145,'#e7a672')
-  for(const x of [-.058,.058])box(x,.143,.019,.012,.797,.031,dark)
-  s(0,-.032,.168,.144,.706,.147,dark,10,1.04)
-  s(0,0,.184,.163,.847,.118,'#295263',10,.69)
-  s(0,0,.129,.112,.964,.037,'#387781',10,.31)
-  s(0,.063,.182,.159,.868,.023,'#203a49',10)
-  // Leather pack, pocket, brass clasp and bedroll.
-  box(0,-.148,.262,.136,.382,.262,'#83472c')
-  box(0,-.174,.273,.125,.555,.086,'#be733f')
-  box(0,-.231,.168,.038,.409,.104,'#af6036')
-  box(0,-.254,.055,.018,.483,.039,brass)
-  for(const x of [-.086,.086])box(x,-.238,.025,.019,.53,.118,'#633622')
-  box(0,-.172,.354,.096,.642,.076,'#d4b277')
-  for(const x of [-.106,.106])box(x,-.172,.041,.108,.639,.086,brown)
+ const coat='#225474',dark='#2a2937',brown='#623c2d',brass='#f0bc63',scarf='#983a35'
+ model(body,(s,b)=>{
+  s(0,0,.132,.089,.366,.19,coat,10,.75)
+  s(0,0,.098,.078,.54,.201,coat,10,1.32)
+  s(0,0,.13,.095,.715,.068,coat,10,.51)
+  s(0,0,.11,.091,.515,.043,brown)
+  b(0,.09,.061,.015,.52,.035,brass)
+  b(-.119,.007,.058,.093,.458,.076,brown)
+  b(-.119,.01,.062,.099,.505,.027,'#ad6e38')
+  s(0,0,.056,.058,.743,.09,'#bd7e58')
+  s(0,.012,.071,.078,.806,.122,'#efb77e',10,1.08)
+  s(0,.018,.047,.063,.789,.035,'#dc9b6c',8,1.43)
+  for(const side of [-1,1]){
+   b(.031*side,.086,.014,.007,.856,.012,dark)
+   s(.072*side,.014,.012,.017,.839,.034,'#d5986d')
+  }
+  s(0,-.018,.085,.083,.855,.093,'#352732',11)
+  s(0,-.011,.085,.086,.943,.051,'#463032',11,.55)
+  for(let i=0;i<19;i++){
+   const a=i*2.4,back=Math.sin(a)
+   const z=.847+.047*back+.018*Math.cos(4*a)
+   s(.07*Math.cos(a),.074*back,.026,.026,z,.955-z,i%3?'#38282b':'#553731',5,1.42)
+  }
+  s(0,0,.093,.098,.754,.046,scarf,12,.91)
+  s(0,0,.097,.099,.756,.009,brass,12)
+  for(const side of [-1,1])b(.092*side,.073,.044,.021,.721,.031,brass)
+ })
+ // Layered cloak with a brass hem, ridges and a split at the centre.
+ const cloak=group(body,0,-.05,.76)
+ model(cloak,(_,box,tri)=>{
+  function fold(i,t){
+   const f=(i-9)/9
+   return [f*(.133+.069*t),-.052-.074*t+.088*f*f+.022*Math.sin(i*2.12)*(.25+t),-t*(.441+.034*Math.sin(i*.84)-.04*Math.abs(f))]
+  }
+  for(let i=0;i<18;i++){
+   const c=['#19415c','#235773','#286482','#184059'][i%4]
+   for(const [a,b,col] of [[0,.08,'#153950'],[.08,.94,c],[.94,.963,brass],[.963,1,c]]){
+    tri(fold(i,a),fold(i+1,a),fold(i,b),col)
+    tri(fold(i+1,a),fold(i+1,b),fold(i,b),col)
+   }
+  }
+  const diamond=(x,z)=>[x,-.123-.15*Math.abs(z),z]
+  for(const side of [-1,1]){
+   tri(diamond(0,-.054),diamond(side*.042,-.133),diamond(0,-.196),brass)
+   tri(diamond(0,-.087),diamond(side*.022,-.135),diamond(0,-.165),coat)
+  }
  })
  // Both views use the same forged blade and grip profile, in hero-height units.
  function weapon(parent){
@@ -286,31 +330,32 @@ function surveyScene(src,civil){
  const sword=weapon(body)
  const mail=group(body)
  model(mail,(s,b)=>{
-  s(0,0,.198,.145,.442,.21,'#8297a0',10,1.04)
-  for(const x of [-.19,.19])s(x,0,.091,.1,.59,.09,'#bec9c6',7,.7)
+  s(0,0,.113,.086,.561,.173,'#8297a0',10,1.14)
+  for(const x of [-.19,.19])s(x*.75,0,.061,.07,.688,.079,'#bec9c6',7,.7)
  })
- const tail=group(body,-.117,-.11,.69)
+ const tail=group(body,-.064,-.068,.771)
  model(tail,(_,box,tri)=>{
   tri([0,0,0],[-.103,0,0],[-.09,-.227,-.26],scarf)
   tri([0,0,0],[-.09,-.227,-.26],[.019,-.203,-.226],'#e04b2c')
  })
  for(const sign of [-1,1]){
-  const arm=group(body,.183*sign,0,.631),leg=group(actor,.083*sign,0,.366)
-  const knee=group(leg,0,0,-.18)
+  const arm=group(body,.139*sign,0,.728),leg=group(actor,.059*sign,0,.459)
+  const knee=group(leg,0,0,-.229)
   limbs.push({arm,leg,knee,sign})
-  if(sign===1){arm.add(sword);sword.position.set(.044,.046,-.255)}
+  if(sign===1){arm.add(sword);sword.position.set(.014,.04,-.381)}
   model(arm,(s,box)=>{
-   s(0,0,.061,.069,-.222,.225,coat,7,1.16)
-   s(0,0,.062,.071,-.227,.063,brass)
-   s(0,.014,.054,.058,-.299,.088,brown)
+   s(0,0,.038,.044,-.205,.219,coat,8,1.23)
+   s(0,.01,.038,.041,-.345,.15,brown,8,1.2)
+   s(0,.01,.043,.044,-.33,.02,brass)
+   s(0,.022,.034,.037,-.413,.076,'#44292a')
   })
   model(leg,(s,box)=>{
-   s(0,0,.071,.08,-.20,.21,dark,7,1.075)
+   s(0,0,.047,.052,-.24,.25,dark,8,1.17)
   })
   model(knee,(s,box)=>{
-   s(0,0,.071,.082,-.166,.176,brown)
-   s(0,0,.073,.084,-.067,.034,'#a76636')
-   box(0,.022,.137,.197,-.182,.082,'#48352d')
+   s(0,0,.04,.043,-.208,.218,brown,8,1.25)
+   s(0,0,.054,.054,-.065,.03,'#a76636')
+   box(0,.023,.081,.131,-.23,.052,'#48352d')
   })
  }
  const raft=group(actor)
@@ -404,6 +449,8 @@ function surveyScene(src,civil){
   sword.rotation.set(-1.04-.6*swing,.39-guard*1.3,.2)
   body.position.z=Math.abs(stride)*.028-(dodging?.094:0)
   body.rotation.set((moving?-.08:0)+.21*recoil-(dodging?.38:0),stride*.04,-stride*.1+swing*.62)
+  cloak.rotation.x=-.09-(moving?.23:.024)+Math.sin(life.elapsed*2.7)*.024+stride*.072
+  cloak.rotation.y=stride*.11
   tail.rotation.y=.18+stride*.16
   tail.rotation.x=moving?-.34-.15*Math.sin(step):0
   for(const {arm,leg,knee,sign} of limbs){
@@ -412,6 +459,7 @@ function surveyScene(src,civil){
    arm.rotation.x=-leg.rotation.x*.65+(sign>0?.39+1.13*swing+.65*guard:cast*1.45)
    arm.rotation.y=sign>0?swing+.5*guard:0
   }
+  if(leaves)leaves.time.value=life.elapsed
   atmosphere(p,close)
   animateIndustry(map.current,life.elapsed)
   const light=life.daylight,wet=life.weather!=='晴'
@@ -434,6 +482,7 @@ function surveyScene(src,civil){
   scene.fog=close>.005?fog:null
  }
  function dispose(){
+  leaves?.dispose()
   horizon?.material.dispose()
   life.dispose()
   scene.traverse(obj=>obj.geometry?.dispose())
@@ -497,4 +546,89 @@ function daySky(scene){
   uniforms.basis.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
   uniforms.day.value=day;uniforms.clock.value=time;uniforms.rainy.value=weather==='晴'?0:1
  }}
+}
+
+// A small procedural foliage atlas. Grass blades and leaf silhouettes are
+// drawn once. The crossed planes stand in 3D and receive the scene lighting.
+function understory(){
+ const atlas=document.createElement('canvas')
+ atlas.width=512;atlas.height=256
+ const ctx=atlas.getContext('2d')
+ let seed=78439
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ const tone=n=>'rgb('+[n,n,n].join(',')+')'
+ const grad=ctx.createLinearGradient(0,40,0,256)
+ grad.addColorStop(0,'white');grad.addColorStop(1,'#777')
+ for(let i=0;i<175;i++){
+  const x=42+random()*172,w=1+random()*4
+  const dx=(x-128)*.48+random()*49-24
+  const y=253-random()*18,tip=Math.max(5,y-(55+random()*188)*(1-Math.abs(x-128)/200))
+  ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(x-w,256)
+  ctx.quadraticCurveTo(x,y-79,x+dx,tip)
+  ctx.quadraticCurveTo(x+w,y-68,x+w,256);ctx.fill()
+ }
+ for(let i=0;i<445;i++){
+  const a=random()*pi*2,r=Math.sqrt(random())*110
+  ctx.fillStyle=tone(138+Math.floor(random()*117))
+  ctx.beginPath();ctx.ellipse(384+r*Math.cos(a),128+r*Math.sin(a),4+random()*10,3+random()*4,a+random(),0,pi*2);ctx.fill()
+ }
+ const map=new T.CanvasTexture(atlas)
+ const mat=new T.MeshLambertMaterial({map,side:T.DoubleSide,vertexColors:true,alphaTest:.39})
+ const time={value:0}
+ mat.onBeforeCompile=shader=>{
+  shader.uniforms.breeze=time
+  // Keep backlit blades translucent in appearance on either side.
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+   '#include <normal_fragment_begin>\n normal=normalize(mat3(viewMatrix)*vec3(0.,0.,1.));')
+  shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    transformed.x+=uv.y*uv.y*(uv.x>.5?.004:.0016)*sin(breeze*1.9+position.x*5.+position.y*2.);
+  `)
+ }
+ function build(patch,data,trees){
+  const xyz=[],uv=[],colors=[],indices=[],normals=[]
+  const {frame,source}=patch
+  const colorCache=new Map()
+  function card(p,a,w,h,color,leaf){
+   if(!colorCache.has(color))colorCache.set(color,new T.Color(color))
+   const c=colorCache.get(color),i=xyz.length/3,x=w*Math.cos(a),y=w*Math.sin(a)
+   for(const [k,z] of [[-1,0],[1,0],[1,1],[-1,1]]){
+    xyz.push(p.x+x*k,p.y+y*k,p.z+h*z)
+    const m=z?1.14:.57
+    colors.push(c.r*m,c.g*m,c.b*m)
+    uv.push((leaf?.5:0)+(k>0?.493:.007),z)
+    normals.push(0,0,1)
+   }
+   indices.push(i,i+1,i+2,i,i+2,i+3)
+  }
+  for(const {x,y,z,w,a,c} of data.clumps||[]){
+   const p=frame.toWorld(x,y,source.baseZ+z)
+   for(let j=0;j<3;j++)card(p,a+j*pi/3,w*1.31,w*.87,c,false)
+   if(Math.sin(a*7)>.04){
+    p.x+=Math.cos(a)*w*1.5;p.y+=Math.sin(a)*w*1.5
+    card(p,a+.7,w,w*.63,c,false);card(p,a+2.2,w,w*.67,c,false)
+   }
+  }
+  for(const tree of trees){
+   if(!tree.sprays)continue
+   tree.cardStart=xyz.length
+   for(const leaf of tree.sprays){
+    const {x,y,z}=leaf.point
+    const p=frame.toWorld(x,y,source.baseZ+z)
+    p.z-=leaf.r*.46
+    card(p,leaf.a,leaf.r*.61,leaf.r,leaf.color,true)
+    card(p,leaf.a+pi/2,leaf.r*.61,leaf.r,leaf.color,true)
+   }
+   tree.cardEnd=xyz.length
+  }
+  if(!xyz.length)return
+  const geo=new T.BufferGeometry()
+  for(const [name,array,size] of [['position',xyz,3],['uv',uv,2],['color',colors,3],['normal',normals,3]])geo.setAttribute(name,new T.Float32BufferAttribute(array,size))
+  geo.setIndex(indices)
+  const mesh=new T.Mesh(geo,mat)
+  mesh.receiveShadow=true
+  patch.detail.add(mesh)
+  patch.leafMesh=mesh
+  patch.leafSource=trees.length?geo.attributes.position.array.slice():null
+ }
+ return {build,time,dispose(){map.dispose();mat.dispose()}}
 }

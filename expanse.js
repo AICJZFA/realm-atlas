@@ -866,6 +866,7 @@ function groundCover(land,data,cx,cy,rng){
  const grove=wild.find(p=>p.kind==='grove')
  const camp=wild.find(p=>p.kind==='camp')
  const near=(p,x,y,r)=>p&&Math.abs(p.x-x)<r&&Math.abs(p.y-y)<r
+ data.clumps=[]
  const under=ice?'#94adb4':dry?'#bd894c':rocky?'#65585a':'#465c31'
  const grass=dry?['#ac7936','#d09d49','#e2be6a']:['#577438','#86a342','#bbbd50','#6d9136']
  const bloom=['#ffcf4d','#fff4cc','#c79fea','#fa855f']
@@ -885,7 +886,7 @@ function groundCover(land,data,cx,cy,rng){
   const z=g.z,scale=.65+roll(3)*.8,angle=roll(4)*pi*2
   const at=(a,r,h)=>V(x+Math.cos(a)*r*scale,y+Math.sin(a)*r*scale,z+h*scale)
   // Irregular outcrops, with a basal contact shadow and a broken ridge.
-  if(rocky||roll(5)<.08){
+  if(rocky||roll(5)<.04){
    const w=.001+.003*roll(6),h=w*(.33+roll(7)*.44)
    const top=at(angle,w*.17,h)
    for(let m=0;m<6;m++){
@@ -894,11 +895,16 @@ function groundCover(land,data,cx,cy,rng){
    }
    continue
   }
-  const bush=roll(6)<.091&&!dry
-  const count=bush?12:5+Math.floor(roll(7)*5)
+  const bush=roll(6)<.043&&!dry
+  if(!dry){
+   const w=(bush?.041:.021+.024*roll(63))*scale
+   const c=['#7c9d40','#95ac4f','#699137','#a8b653'][Math.floor(roll(64)*4)]
+   data.clumps.push({x,y,z:z-.00053,w,a:angle,c})
+  }
+  const count=bush?9:4+Math.floor(roll(7)*4)
   for(let m=0;m<count;m++){
    const a=angle+m*2.4,r=.0003+roll(m+12)*.003
-   const width=bush?.001:.00035,h=(.0007+.0015*roll(m+25))*(bush?2.3:1)
+   const width=bush?.0007:.00025,h=(.00045+.001*roll(m+25))*(bush?2:1)
    const left=at(a-.17,r,-.00014),right=at(a+.17,r,-.00014)
    const tip=at(a,r+width*3,h)
    if(bush){
@@ -908,11 +914,11 @@ function groundCover(land,data,cx,cy,rng){
     data.emit(at(a-.41,r+.001,h*.58),tip,mid,'#99ac45')
    }else data.emit(left,right,tip,grass[Math.floor(roll(50+m)*grass.length)],.86+.18*Math.sin(a))
   }
-  if(!dry&&roll(9)<.15){
-   const top=at(angle,.0005,.0028)
+  if(!dry&&roll(9)<.085){
+   const top=at(angle,.0005,.0023)
    data.emit(at(angle,0,0),at(angle,.00038,0),top,under)
    const col=bloom[Math.floor(roll(11)*4)]
-   for(let m=0;m<5;m++)data.emit(top,at(m*1.257,.00095,.0032),at(m*1.257+1,.0009,.003),col)
+   for(let m=0;m<5;m++)data.emit(top,at(m*1.257,.00055,.00245),at(m*1.257+1,.00053,.0024),col)
   }
  }
 }
@@ -951,6 +957,7 @@ function trailWoods(land,data,trees,cx,cy,rng){
    if(trees.some(a=>Math.hypot(a.x-x-u,a.y-y-v)<.034))continue
    const base=pos(u,v),h=.036+.043*roll(2),pine=t===SNOW||roll(3)<.23
    const tree={x:base.x,y:base.y,z:base.z,height:h,r:h*.025,crown:h*.31,kind:pine?'pine':'oak',start:data.pos.length}
+   tree.sprays=[]
    const bark=['#594234','#70523a','#493931','#836342']
    function limb(a,b,r,w){
     const axis=b.clone().sub(a).normalize()
@@ -979,6 +986,7 @@ function trailWoods(land,data,trees,cx,cy,rng){
     }
     for(let k=0;k<10;k++){
      const A=ring(k),B=ring(k+1),C=A.clone().lerp(B,.48)
+     if(k%2===0)tree.sprays.push({point:A,r:R*walkScale*(.68+roll(712+j*10+k)*.59),a:a+k,color:k%4?leaf:sun})
      C.z+=R*(.2+.32*roll(201+k+j*10))
      data.emit(A,B,low,leaf,.58)
      data.emit(A,B,C,leaf,.84)
