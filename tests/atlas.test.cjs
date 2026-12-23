@@ -28,6 +28,19 @@ test('standard world survives seed import, save and has reciprocal travel edges'
  const data=run('travelWorld(false)'),a=data.tile(0)
  assert.ok(data.tile(a.edges[0]).edges.includes(0))
 })
+test('generated site field notes are seeded, readable and varied',()=>{
+ const notes=JSON.parse(run('JSON.stringify(naturalPlanet().sites.map(s=>s.note))'))
+ const again=JSON.parse(run('JSON.stringify(naturalPlanet().sites.map(s=>s.note))'))
+ assert.deepEqual(notes,again)
+ assert.equal(notes.length,15)
+ for(const note of notes){assert.ok(note.length>=24&&note.length<=500);assert.ok(!/^行政中心。$/.test(note))}
+ assert.ok(new Set(notes).size>=12)
+ const sites=JSON.parse(run('JSON.stringify(naturalPlanet().sites.map(s=>({type:s.type,note:s.note})))'))
+ for(const site of sites)if(site.type!=='港口')assert.ok(!/港口|渔船|码头/.test(site.note),site.type+' note should not claim a harbor: '+site.note)
+ for(const site of sites)if(site.type==='港口')assert.ok(/换船|码头|港|渔船/.test(site.note),'port note should mention its harbor: '+site.note)
+ const other=JSON.parse(run('JSON.stringify(naturalPlanet(40,12345).sites.map(s=>s.note))'))
+ assert.notDeepEqual(notes,other)
+})
 test('legacy maps keep their scale through normal imports and cannot cross scales via remap',()=>{
  assert.throws(()=>run('remap(sample(true,14),40)'))
  assert.throws(()=>run('remap(world,14)'))
