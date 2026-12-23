@@ -248,6 +248,38 @@ function carveDrainage(land,raster,n,mainland){
  }
 }
 
+// A stable short field note for a generated place. It uses only the world's
+// seed, the cell index and its neighbourhood, so regenerating a world code
+// produces the same sentences.
+function siteStory(planet,grid,raster,c,country,kind){
+ const near=c.links.map(i=>raster[i])
+ const sea=near.filter(d=>d.type===SEA).length
+ const peaks=near.filter(d=>[MOUNTAIN,VOLCANO,SNOW].includes(d.type)).length
+ const woods=near.filter(d=>d.type===FOREST).length
+ const flats=near.filter(d=>d.type===PLAIN).length
+ const seed=planet.terrainSeed??defaultTerrainSeed
+ const port=kind==='港口'
+ const roll=n=>hash32((seed^Math.imul(n,2654435761))+Math.imul(c.i+1,2654435761))/4294967296
+ const pick=(pool,n)=>pool[Math.floor(roll(n)*pool.length)%pool.length]
+ const ground=c.channel?
+  pick(['河水从城边穿过，两岸是灌溉过的农田。','一条河从城边蜿蜒而过，磨坊的水声整日不停。'],1):
+  port?pick(['港口就在城边，潮声整夜拍着堤岸。','码头沿着海岸铺开，桅杆在城外排成一片。'],2):
+  sea?pick(['城门向外走不远就是海湾，海风带着盐味。','海就在城边，咸湿的风穿过街巷。'],2):
+  peaks>=2?pick(['城背后是连绵的山脊，山道上有来往的驮队。','群山把城围在谷地里，矿道和溪流都从山上下来。'],3):
+  woods>=2?pick(['城四周是舒展的林地，林缘长着成片的月草。','林地沿着城郊铺开，伐木与采集是常见的生计。'],4):
+  pick(['城坐落在开阔的平地上，田垄一直延伸到远处。','四周地势平缓，适合开垦，也适合商队落脚。'],5)
+ const trade=port?'渔船清晨出海，集市上总能看到刚上岸的海产。':
+  sea?'海边的渔户把鱼获与海盐送到集市，再换来粮食和布匹。':
+  c.channel?'河运把粮食和木料送到下游的集市。':
+  peaks>=2?'山里的矿道养活了铁匠铺，也引来收购矿石的商队。':
+  woods>=2?'月草与木材从这里运往邻镇，是行脚商常歇脚的地方。':
+  flats>=2?'城外的麦田供养着城里的居民，也养着往来的驮马。':'乡道把这座城和附近的集市连在一起。'
+ const role=kind==='首府'?(country?country.name+'的行政中心，官署与市集相邻，政令从这里沿商路送往各地。':'官署与市集相邻，政令从这里沿商路送往各地。'):
+  kind==='港口'?(country?country.name+'的货物在这里换船，码头每天迎来送往。':'码头每天迎来送往，海船在这里装货与补给。'):
+  (country?'村口的乡道通向'+country.name+'的其他地方。':'村口的乡道通向附近的城镇与集市。')
+ return ground+trade+role
+}
+
 function settlePlanet(planet,grid,raster){
  const candidates=raster.filter(c=>[PLAIN,FOREST].includes(c.type)&&c.region.latitude<64&&c.h<3.9)
  const centers=[],queue=[]
@@ -264,7 +296,7 @@ function settlePlanet(planet,grid,raster){
   candidates.sort((a,b)=>rank(b)-rank(a))
   const site=candidates.shift()
   centers.push(site);site.owner=k;queue.push(site)
-  planet.sites.push({name:names[k],tileId:site.i,type:'首府',model:k?'city':'capital',weather:'晴',level:1,note:country.name+'的行政中心。'})
+  planet.sites.push({name:names[k],tileId:site.i,type:'首府',model:k?'city':'capital',weather:'晴',level:1,note:siteStory(planet,grid,raster,site,country,'首府')})
  }
  for(const c of queue)for(const j of c.links){
   const d=raster[j]
@@ -316,7 +348,7 @@ function settleBasins(planet,grid,raster){
    (i?nearest(c):-.32*grid[c.i].axis.distanceTo(direction({lat:25,lon:-22})))+
    (c.river?.21:c.seaside?.12:0)+.035*c.arable-.028*c.h+(c.type===PLAIN?.06:0))
   if(!c)break
-  add(c,names[i],i?'city':'capital','首府',country.name+'的行政中心。')
+  add(c,names[i],i?'city':'capital','首府',siteStory(planet,grid,raster,c,country,'首府'))
   seats.push(c);c.owner=i;c.cost=0
  }
  // Non-negative integer costs fit a sparse bucket queue. A tie retains
@@ -341,8 +373,8 @@ function settleBasins(planet,grid,raster){
   const region=fields.filter(c=>c.owner===i)
   const value=c=>.13*c.arable+(c.type===PLAIN?.14:0)-.045*c.h-.46*distance(c,seat)
   const port=choose(region.filter(c=>c.seaside&&nearest(c)>.12),c=>value(c)+(c.river?.25:0))
-  if(port)add(port,['白帆港','霜潮港','红礁港','青藤港','琥珀港'][i],'harbor','港口','沿海仓栈与码头。')
+  if(port)add(port,['白帆港','霜潮港','红礁港','青藤港','琥珀港'][i],'harbor','港口',siteStory(planet,grid,raster,port,planet.countries[i],'港口'))
   const village=choose(region.filter(c=>nearest(c)>.11),c=>value(c)+(c.river?2:0))
-  if(village)add(village,['樱露村','白桦村','暮谷村','榉溪村','穗风村'][i],'village','村落',village.river?'沿河耕种的农户在桥边集市交易。':'村民沿乡道开垦田地。')
+  if(village)add(village,['樱露村','白桦村','暮谷村','榉溪村','穗风村'][i],'village','村落',siteStory(planet,grid,raster,village,planet.countries[i],'村落'))
  }
 }

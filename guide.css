@@ -1,0 +1,135 @@
+/* 疆域手册：纸质野外笔记，覆盖通用 dialog 样式。 */
+#guide{
+ width:min(68rem,96vw);height:min(48rem,88dvh);max-width:none;max-height:none;
+ padding:0;overflow:hidden;border:1px solid #3b4339;border-radius:0;
+ background:#e8e1ca;color:#2f3b35;
+ box-shadow:.7rem .7rem 0 #2a322b42;
+}
+#guide::backdrop{background:#1a211dc2;backdrop-filter:blur(2px)}
+#guide button{box-shadow:none}
+#guide .guide-wrap{display:flex;flex-direction:column;height:100%;min-height:0}
+.guide-head{
+ display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;
+ padding:1.15rem 1.6rem 1rem;border-bottom:1px solid #3b433938;
+ background:linear-gradient(90deg,#eee8d4,#e3dcc4);
+}
+.guide-head small{display:block;font-size:.7rem;letter-spacing:.24em;color:#9b773f;opacity:1}
+#guideTitle{margin:.28rem 0 0;font-size:1.62rem;font-weight:400;letter-spacing:.16em;color:#24322c}
+#guideTitle:before{content:"✧　";color:#b28a48;font-size:.8em}
+#guideTitle span{margin-left:.7em;font-size:.5em;letter-spacing:.14em;color:#768074;font-weight:300;white-space:nowrap}
+#guideClose{
+ flex:none;align-self:flex-start;padding:.42em .8em;border:1px solid #3b433955;
+ background:#e8e1ca;color:#3b463f;font-size:.8rem;letter-spacing:.08em;
+}
+#guideClose:hover{background:#33413a;color:#f0e9d3}
+.guide-body{
+ flex:1;min-height:0;overflow:hidden;
+ display:grid;grid-template-columns:11.7rem minmax(0,1fr);
+}
+.guide-tabs{
+ display:flex;flex-direction:column;gap:.25rem;padding:1.1rem .75rem;
+ overflow:auto;background:#dcd5bc;border-right:1px solid #3b433930;
+}
+.guide-tabs button{
+ width:100%;justify-content:flex-start;text-align:left;padding:.6rem .72rem;
+ background:transparent;border-left:2px solid transparent;
+ color:#3b463f;font-size:.88rem;letter-spacing:.1em;
+}
+.guide-tabs button:hover{background:#cdc6ac}
+.guide-tabs button[aria-selected=true]{background:#2e3b35;color:#f2ead3;border-left-color:#c59d5a}
+.guide-tabs button[aria-selected=true]:hover{background:#2e3b35}
+.guide-pages{overflow:auto;padding:1.55rem 2rem 2.2rem;scrollbar-width:thin;scrollbar-color:#a39c84 transparent}
+.guide-pages article{display:block;flex:none;min-width:0;background:none;box-shadow:none;position:static}
+.guide-pages article:before,.guide-pages article:after{display:none}
+.guide-pages article[hidden]{display:none}
+.guide-kicker{margin:0 0 .3rem;font-size:.7rem;letter-spacing:.22em;color:#9a7439}
+.guide-pages h3{margin:.1rem 0 .65rem;font-size:1.48rem;font-weight:400;letter-spacing:.14em;color:#24312b}
+.guide-pages h4{margin:1.35rem 0 .5rem;font-size:1rem;letter-spacing:.12em;color:#293831}
+.guide-pages p{margin:.55rem 0;font-size:.93rem;line-height:1.95;letter-spacing:.045em}
+.guide-pages .guide-lead{font-size:1rem;color:#33413a}
+.guide-pages b{color:#1f2d27}
+.guide-pages strong{background:none;color:inherit;padding:0;margin:0;font-weight:600;letter-spacing:.08em}
+.guide-pages ul,.guide-pages ol{margin:.55rem 0;padding-left:1.3rem;font-size:.9rem;line-height:1.9}
+.guide-pages li{margin:.2rem 0}
+.guide-pages kbd{
+ display:inline-block;padding:.08em .42em;border:1px solid #1f2c26;background:#2d3a34;
+ color:#f3ebd3;font:inherit;font-size:.8em;letter-spacing:.03em;line-height:1.5;white-space:nowrap;
+}
+.guide-steps{display:grid;gap:.7rem;margin:1.15rem 0 1.2rem;padding:0;list-style:none}
+.guide-steps li{
+ display:grid;grid-template-columns:2rem minmax(0,1fr);gap:.75rem;align-items:start;
+ padding:.75rem .9rem;background:#f2ecd980;border-left:2px solid #b79354;
+}
+.guide-steps li>span{
+ width:2rem;height:2rem;display:inline-flex;align-items:center;justify-content:center;
+ background:#2e3b35;color:#eee6ce;font-size:.76rem;letter-spacing:.04em;
+}
+.guide-steps strong{display:block;margin:.08rem 0 .16rem;font-size:.95rem;letter-spacing:.1em;color:#24322c}
+.guide-steps p{margin:.1rem 0 0;font-size:.86rem;line-height:1.85}
+.guide-note{
+ margin:1rem 0;padding:.8rem 1rem;border:1px solid #b7935559;border-left:3px solid #b79354;
+ background:#f4efdd;font-size:.86rem;line-height:1.9;
+}
+.guide-note strong{display:block;margin-bottom:.15rem;letter-spacing:.1em;color:#3a3020}
+.guide-worldcard{
+ margin:1rem 0 1.35rem;padding:1.05rem 1.2rem 1.15rem;
+ background:#273630;color:#eee6d0;border:1px solid #bf9a5c;box-shadow:.3rem .3rem #26302b33;
+}
+.guide-worldcard small{display:block;font-size:.68rem;letter-spacing:.2em;color:#d9b574;opacity:1}
+.guide-worldtop{display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem;flex-wrap:wrap;margin-top:.22rem}
+#guideWorldName{margin:0;font-size:1.35rem;font-weight:400;letter-spacing:.16em;color:#fdf3da}
+.guide-code{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+#guideWorldCode{
+ padding:.22rem .5rem;border:1px solid #ffffff2e;background:#1b2722;
+ color:#f0d79f;font-family:"Bahnschrift Light",monospace;font-size:.78rem;letter-spacing:.1em;
+}
+#guideCopy{padding:.32em .68em;border:1px solid #ffffff38;background:transparent;color:#eadcb9;font-size:.74rem;letter-spacing:.06em}
+#guideCopy:hover{background:#ffffff1a}
+.guide-worldstats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.45rem;margin:.95rem 0 .75rem}
+.guide-worldstats div{border-top:1px solid #ffffff2b;padding-top:.45rem;min-width:0}
+.guide-worldstats b{display:block;font-size:1.18rem;font-weight:400;letter-spacing:.03em;color:#fff2d2;white-space:nowrap}
+.guide-worldstats span{display:block;margin-top:.14rem;font-size:.68rem;letter-spacing:.08em;opacity:.65;white-space:nowrap}
+#guideWorldSummary{margin:.45rem 0 .95rem;font-size:.82rem;line-height:1.85;color:#e8dfc8eb;letter-spacing:.04em}
+.guide-worldactions{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.guide-cta{padding:.62em 1.05em;background:#d2aa64;color:#233029;font-size:.86rem;letter-spacing:.1em}
+.guide-cta:hover{background:#e8c37d;color:#1f2b25}
+.guide-cta[hidden]{display:none}
+.guide-worldactions a{color:#e4cb96;font-size:.78rem;text-decoration:underline;text-underline-offset:.2em}
+.guide-worldactions a:hover{color:#fff0cd}
+.guide-countries{display:grid;gap:.38rem;margin:.8rem 0 1rem}
+.guide-country{
+ display:flex;align-items:center;gap:.7rem;padding:.56rem .7rem;
+ background:#f1ebd8;border:1px solid #3b43392a;
+}
+.guide-country i{display:block;flex:none;width:.72rem;height:.72rem;border:1px solid #00000033}
+.guide-country b{font-weight:600;font-size:.9rem;letter-spacing:.08em;color:#25332d}
+.guide-country small{margin-left:auto;font-size:.74rem;letter-spacing:.04em;color:#68736a;text-align:right;opacity:1}
+.guide-country-empty{padding:.75rem .85rem;border:1px dashed #3b433959;font-size:.84rem;color:#6c766d;background:#f2ecd880}
+.guide-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(13.5rem,1fr));gap:.7rem;margin:.9rem 0 1.1rem}
+.guide-card{padding:.8rem .9rem;background:#f1ebd8;border:1px solid #3b433926;border-top:2px solid #b79354}
+.guide-card h4{margin:0 0 .32rem;color:#293831}
+.guide-card p{margin:.28rem 0;font-size:.84rem;line-height:1.85}
+.guide-card small{display:block;margin-top:.35rem;font-size:.72rem;line-height:1.75;color:#7b7868;opacity:1}
+.guide-keys{width:100%;border-collapse:collapse;margin:.5rem 0 1.15rem;font-size:.85rem}
+.guide-keys th{padding:.42rem .4rem;text-align:left;font-size:.7rem;font-weight:500;letter-spacing:.16em;color:#8b6b37;border-bottom:1px solid #3b43394d}
+.guide-keys td{padding:.42rem .4rem;border-bottom:1px solid #3b43391f;line-height:1.75;vertical-align:top}
+.guide-keys td:first-child{white-space:nowrap;color:#24322c;width:36%}
+.guide-keys tr:hover td{background:#f2ecd86b}
+.guide-fine{margin:.8rem 0 0;font-size:.76rem;line-height:1.85;color:#657066;letter-spacing:.04em}
+@media(max-width:800px){
+ #guide{width:96vw;height:92dvh}
+ .guide-head{padding:.85rem 1rem .75rem}
+ #guideTitle{font-size:1.28rem}
+ #guideTitle span{display:none}
+ .guide-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .guide-tabs{flex-direction:row;gap:.15rem;overflow-x:auto;padding:.5rem .55rem;border-right:0;border-bottom:1px solid #3b433930}
+ .guide-tabs button{flex:none;width:auto;white-space:nowrap;padding:.42rem .62rem;border-left:0;border-bottom:2px solid transparent;font-size:.8rem}
+ .guide-tabs button[aria-selected=true]{border-left-color:transparent;border-bottom-color:#c59d5a}
+ .guide-pages{padding:1rem 1rem 1.7rem}
+ .guide-pages h3{font-size:1.3rem}
+ .guide-worldstats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .guide-worldstats b{font-size:1.05rem}
+ .guide-country{flex-wrap:wrap;row-gap:.16rem}
+ .guide-country small{width:100%;margin-left:0;padding-left:1.42rem;text-align:left}
+ .guide-keys td:first-child{white-space:normal}
+}

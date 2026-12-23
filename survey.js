@@ -31,12 +31,17 @@ const survey=(()=>{
  function sheet(name){
   if(!box.open||!local||dir)return
   const life=local.life
+  if(name==='guide'&&(life.mode==='region'||$('#guide').open))return
   if(life.talking){
    if(life.mode===name)return dismiss()
    life.close()
   }
   stopTravel();unlock();start()
   if(name==='journal'){life.bag();return}
+  if(name==='guide'){
+   guide.open({onClose(){life.close();stage.focus({preventScroll:true});start();if(!free)capture()}})
+   return
+  }
   const panel=life.screen(name),{button,el}=Trail
   if(name==='ranger'){life.hero.sheet(panel,dismiss);return}
   if(name==='region'){
@@ -65,7 +70,8 @@ const survey=(()=>{
   control('显示准星','mark')
   control('显示小地图','mini')
   el(panel,'p','','默认移动鼠标环视，单击画面可锁定指针。启用点击移动后，左键选目的地，拖动转向。')
-  el(panel,'small','','WASD 移动　Shift 奔跑　V 人称　L 鼠标　E 或右键 互动　1–9 选物　F 使用　B 行囊　M 地图　空格 俯视　G 世界地图　C 角色　Q 攻击　Z 格挡　X 闪避　R 霜火　H 饮水')
+  el(panel,'small','','WASD 移动　Shift 奔跑　V 人称　L 鼠标　E 或右键 互动　1–9 选物　F 使用　B 行囊　M 地图　空格 俯视　G 世界地图　C 角色　Q 攻击　Z 格挡　X 闪避　R 霜火　H 饮水　? 手册')
+  button(panel,'打开疆域手册',()=>sheet('guide'))
   button(panel,'返回旅途',()=>{free=false;dismiss()})
   button(panel,'世界地图',worldView)
  }
@@ -78,6 +84,7 @@ const survey=(()=>{
  $('#packKey').onclick=()=>sheet('journal')
  $('#mapKey').onclick=()=>sheet('region')
  $('#controlKey').onclick=()=>sheet('settings')
+ $('#guideKey').onclick=()=>sheet('guide')
  function hud(){
   const life=local.life
   box.classList.toggle('distant',goal>=.38)
@@ -709,6 +716,7 @@ const survey=(()=>{
  box.oncancel=e=>e.preventDefault()
  document.addEventListener("keydown",e=>{
   if(!box.open)return
+  if($('#guide').open)return
   e.stopPropagation()
   if(dir)return
   if(e.code==='Escape'){
@@ -721,6 +729,7 @@ const survey=(()=>{
   }
   if(e.target.matches('input,select,textarea'))return
   if(e.repeat&&!['KeyW','KeyA','KeyS','KeyD'].includes(e.code))return
+  if(e.key==='?'){e.preventDefault();if(!e.repeat)sheet('guide');return}
   if(e.code==='KeyC'){sheet('ranger');return}
   if(e.code==='KeyP'||e.code==='KeyM'||e.code==='KeyB'||e.code==='KeyI'){
    e.preventDefault()

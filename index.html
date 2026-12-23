@@ -1,8 +1,27 @@
 <!doctype html>
-<html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>疆域 // 轨道战术终端</title><link rel="icon" href="data:,"><link rel="stylesheet" href="terminal.css?v=trail11"><link rel="stylesheet" href="survey.css?v=trail11">
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>疆域 // 轨道战术终端</title>
+<meta name="description" content="疆域：一颗可以用浏览器走进去的奇幻星球。从轨道编辑地貌与文明，再走进城镇推门交谈，经营田园与商路。">
+<meta name="theme-color" content="#cdc8b0">
+<link rel="canonical" href="https://aicjzfa.github.io/realm-atlas/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="疆域 · 奇幻星球沙盘">
+<meta property="og:title" content="疆域 // 轨道战术终端">
+<meta property="og:description" content="从轨道编辑一颗奇幻星球，再走进它的街道。地形、建筑、居民与商路，全部在浏览器里生成。">
+<meta property="og:url" content="https://aicjzfa.github.io/realm-atlas/">
+<meta property="og:image" content="https://aicjzfa.github.io/realm-atlas/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="疆域 // 轨道战术终端">
+<meta name="twitter:description" content="一颗可以用浏览器走进去的奇幻星球。从轨道编辑地貌与文明，再走进城镇推门交谈。">
+<meta name="twitter:image" content="https://aicjzfa.github.io/realm-atlas/og.jpg">
+<link rel="stylesheet" href="terminal.css?v=trail11"><link rel="stylesheet" href="survey.css?v=trail11">
 <link rel="stylesheet" href="mobile.css?v=trail11"><link rel="stylesheet" href="adventure.css?v=trail11">
+<link rel="stylesheet" href="guide.css?v=trail12">
 <body>
+<noscript><p style="padding:2rem">疆域需要 JavaScript 与 WebGL。请启用后刷新页面。</p></noscript>
 <div id="phoneHead"><button id="menu">☰　疆域</button><button id="viewMode">球体</button><button id="undoTap">撤销</button><button id="redoTap">重做</button></div>
 <div id="sheet" hidden><div id="sheetBar"><button id="grip">收起</button><button id="visit">进入地块</button></div></div>
 <div id="dock"><button>浏览</button><button>绘制</button><button>编辑</button><button>探索</button></div>
@@ -10,7 +29,7 @@
 <header>■　ATLAS　<span>// 战术终端</span><b></b><span id="title"></span>　//　系统正常</header>
 <nav><button id="project">星球 ▾</button><div id="views" role="group" aria-label="地图视图">
 <button data-view="globe">球体</button><button data-view="projection" title="投影当前朝向的半球">平面投影</button><button data-view="world" title="在独立的全图界面查看所有地块">完全展开</button>
-</div><button data-tab>总览</button><button data-tab>地块编辑</button><button id="rotate" aria-pressed="true" title="鼠标离开星球时缓慢自转">自转 · 开</button><button id="layers">图层</button><button id="undo">撤销</button><button id="redo">重做</button><button id="load">导入</button><button id="export">导出</button><time></time></nav>
+</div><button data-tab>总览</button><button data-tab>地块编辑</button><button id="rotate" aria-pressed="true" title="鼠标离开星球时缓慢自转">自转 · 开</button><button id="layers">图层</button><button id="undo">撤销</button><button id="redo">重做</button><button id="load">导入</button><button id="export">导出</button><button id="guideButton" title="打开疆域手册（?）">手册</button><time></time></nav>
 <main>
 <aside><h1></h1><small id="subtitle"></small><div id="domain" hidden><button data-sub="1">自然地形</button><button data-sub="4">文明区域</button></div>
 <div id="civTabs" hidden><button data-sub="4">划区</button><button data-sub="2">国家</button><button data-sub="3">阵营</button></div>
@@ -37,7 +56,7 @@
   <div id="combatKeys"><button id="guardKey">格挡</button><button id="dodgeKey">闪避</button><button id="swingKey">挥击</button><button id="spellKey">霜火</button></div>
   <div id="wolfLife" hidden></div><div id="slash"></div><div id="danger"></div><div id="battleNote" hidden></div><div id="trailTask"></div>
   <div id="vitals"><div id="needs"></div><div class="track"><i id="blood"></i></div><div class="track"><i id="mana"></i></div><div><b>体力</b> <span id="stamina"></span>　<span id="purse"></span></div><div class="track"><i id="energyBar"></i></div></div>
-  <div id="bindings"><button id="heroKey"><kbd>C</kbd> 角色</button><button id="packKey"><kbd>B</kbd> 行囊</button><button id="controlKey"><kbd>P</kbd> 设置</button></div>
+  <div id="bindings"><button id="heroKey"><kbd>C</kbd> 角色</button><button id="packKey"><kbd>B</kbd> 行囊</button><button id="controlKey"><kbd>P</kbd> 设置</button><button id="guideKey"><kbd>?</kbd> 手册</button></div>
   <div id="mouseHint">单击环视　·　V 切换人称</div>
  </div>
  <svg id="surveyLocator" aria-hidden="true">
@@ -61,5 +80,144 @@
   <small>M 地图　·　空格 回到人物　·　G 返回世界</small>
  </div>
 </dialog>
-<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=trail11"></script><script src="grid.js?v=trail11"></script><script src="terrain.js"></script><script src="biomes.js?v=trail11"></script><script src="geography.js?v=trail11"></script><script src="world.js?v=trail11"></script><script src="civilization.js?v=trail11"></script><script src="projection.js"></script><script src="relief.js?v=trail11"></script><script src="landscapes.js?v=trail11"></script><script src="settlements.js"></script><script src="urban.js?v=trail11"></script><script src="modules.js?v=trail11"></script><script src="civic-editor.js?v=trail11"></script><script src="spin.js?v=trail11"></script><script src="entities.js?v=trail11"></script><script src="realm-views.js?v=trail11"></script><script src="kingdom.js?v=trail11"></script><script src="seasons.js?v=trail11"></script><script src="commerce.js?v=trail11"></script><script src="homestead.js?v=trail11"></script><script src="wild-life.js?v=trail11"></script><script src="realm-life.js?v=trail11"></script><script src="travel.js?v=trail11"></script><script src="survey-land.js?v=trail11"></script><script src="expanse.js?v=trail11"></script><script src="survey-model.js?v=trail11"></script><script src="ranger.js?v=trail11"></script><script src="adventure.js?v=trail11"></script><script src="survey.js?v=trail11"></script><script src="terminal.js?v=trail11"></script><script src="mobile.js?v=trail11"></script></body></html>
+<dialog id="guide" aria-labelledby="guideTitle">
+ <div class="guide-wrap">
+  <div class="guide-head">
+   <div><small>FIELD NOTEBOOK // 疆域手册</small><h2 id="guideTitle">从轨道，到街角<span>一本随当前世界更新的一页纸</span></h2></div>
+   <button id="guideClose" type="button">关闭 ✕</button>
+  </div>
+  <div class="guide-body">
+   <div class="guide-tabs" role="tablist" aria-label="手册章节">
+    <button type="button" role="tab" data-guide-tab="start" aria-selected="true">01　启程</button>
+    <button type="button" role="tab" data-guide-tab="world" aria-selected="false" tabindex="-1">02　世界档案</button>
+    <button type="button" role="tab" data-guide-tab="town" aria-selected="false" tabindex="-1">03　城镇与生计</button>
+    <button type="button" role="tab" data-guide-tab="wild" aria-selected="false" tabindex="-1">04　旅途与荒野</button>
+    <button type="button" role="tab" data-guide-tab="create" aria-selected="false" tabindex="-1">05　创造与编辑</button>
+    <button type="button" role="tab" data-guide-tab="keys" aria-selected="false" tabindex="-1">06　操作速查</button>
+   </div>
+   <div class="guide-pages">
+    <article data-guide-page="start">
+     <p class="guide-kicker">FIELD MANUAL · 从轨道到街角</p>
+     <h3>第一次来到疆域</h3>
+     <p class="guide-lead">《疆域》是一颗可以被观看、修改，也可以走进去的奇幻星球。球面上的一格土地是地图的最小单位：你可以改它的地形、立起国家、种下一座城，也可以从同一格土地落进街道，推开一扇旅店的门。</p>
+     <ol class="guide-steps">
+      <li><span>01</span><div><strong>看世界</strong><p>拖动球体旋转，滚轮缩放；在「平面投影」与「完全展开」之间换一种读法。左侧列表带你去聚落、国家和阵营。</p></div></li>
+      <li><span>02</span><div><strong>读一座城</strong><p>单击地块看属性；右键打开编辑器；双击地块（或按「进入探索」）落到它的土地、河流与街道上。首府通常最适合落脚。</p></div></li>
+      <li><span>03</span><div><strong>过一天</strong><p>进入探索后按 <kbd>B</kbd> 打开旅程手册：行囊、田园、商路与居民都在一本册子里。按 <kbd>E</kbd> 和门口、居民说话。</p></div></li>
+      <li><span>04</span><div><strong>改世界</strong><p>把地形改成海洋会清除该格领土；降低海拔到海平面也会清除建筑。所有改动都在「撤销」里，切世界前会自动备份。</p></div></li>
+     </ol>
+     <div class="guide-note"><strong>你的世界只属于这台设备</strong>地图、旅程与人物关系都保存在当前浏览器；世界码只复现初始世界。要带走地图，请用「导出」保存 JSON；旅程与模型不随地图导出。</div>
+     <p class="guide-fine">想继续读？打开「世界档案」看看这颗星球此刻的模样，或者直接选一座聚落开始探索。本手册不会记住你上一次的进度。</p>
+    </article>
+
+    <article data-guide-page="world" hidden>
+     <p class="guide-kicker">YOUR PLANET · 此刻的世界</p>
+     <h3>世界档案</h3>
+     <p class="guide-lead">这一段文字会跟着你正在看的世界变化。它是给旅行者的底稿，也是每次改图前的备忘。</p>
+     <div class="guide-worldcard">
+      <small>当前世界</small>
+      <div class="guide-worldtop"><h4 id="guideWorldName">—</h4><div class="guide-code"><code id="guideWorldCode">生成中…</code><button id="guideCopy" type="button">复制世界码</button></div></div>
+      <div class="guide-worldstats">
+       <div><b id="guideCells">—</b><span>地块</span></div>
+       <div><b id="guideArea">—</b><span>地表面积</span></div>
+       <div><b id="guideSites">—</b><span>聚落</span></div>
+       <div><b id="guidePeople">—</b><span>人口</span></div>
+       <div><b id="guideStates">—</b><span>国家</span></div>
+       <div><b id="guideGroups">—</b><span>阵营</span></div>
+      </div>
+      <p id="guideWorldSummary"></p>
+      <div class="guide-worldactions"><button id="guideEnter" class="guide-cta" type="button">进入探索</button><a href="https://aicjzfa.github.io/realm-atlas/" target="_blank" rel="noopener">在线版 ↗</a></div>
+     </div>
+     <h4>国家与聚落</h4>
+     <p>下列国家来自当前地图。首府是每个国家的第一座城，其余港口与村落会随疆域扩展出现。</p>
+     <div id="guideCountries" class="guide-countries"></div>
+     <div class="guide-note"><strong>世界码怎么用</strong>在「星球」的「世界种子」里粘贴世界码并点击「生成世界」，会重建初始地形与聚落位置。切换前会自动备份当前地图，可在「星球 → 恢复备份」找回。</div>
+    </article>
+
+    <article data-guide-page="town" hidden>
+     <p class="guide-kicker">TOWN &amp; LIVELIHOOD · 城镇与生计</p>
+     <h3>把日子过下去</h3>
+     <p class="guide-lead">城里有营业时间、季节、商队和会饿的居民。你不必一次记住全部，只要知道到哪里问谁。</p>
+     <div class="guide-cards">
+      <div class="guide-card"><h4>市集与餐旅</h4><p>商店每天 <b>07:00–20:00</b> 营业。靠近居民按 <kbd>E</kbd> 交谈、交易或送礼。</p><p>面包恢复 40 饱腹和 35 体力，回春露补满生命与体力。商店有库存，买空会缺货。</p><small>月草长在林缘，商旅也会出售。</small></div>
+      <div class="guide-card"><h4>田园与四季</h4><p>在平原或林间的平缓空地按 <kbd>B</kbd>，打开「田园」→「在脚下开垦」。播种、浇水，休息到明早。</p><p>小麦春夏秋 3 天成熟，霜萝秋冬 2 天成熟；小麦喂羊，次日可剪毛。</p><small>制作一次可排三件物品，月纹符能减少奔跑消耗。</small></div>
+      <div class="guide-card"><h4>商路与居民</h4><p>按 <kbd>B</kbd> 打开「商路」，可查看城镇库存、价格、市库与在途商队。</p><p>一次最多寄送三件同类货物：发车时付运费，到达后自动入账。</p><small>繁荣度每 7 点提高特产日产量；居民有精力、饥饿与积蓄。</small></div>
+     </div>
+     <h4>一天是怎么过的</h4>
+     <p>每季 14 天，<b>每季第 7 天是节庆</b>，集市收购价会抬高。清晨商店开门，黄昏后城门换岗；远方的商队按日结算，不在眼前时也继续赶路。</p>
+     <div class="guide-note"><strong>打开旅程手册时时间暂停</strong>按 <kbd>B</kbd> 或 <kbd>I</kbd> 打开行囊、制作、田园、商路、居民、模型与见闻；收起它，街上的人才会继续走动。</div>
+     <p class="guide-fine">想知道某位居民此刻在哪里？按 <kbd>B</kbd> →「居民」，能看见住所、工作地、精力与饥饿。</p>
+    </article>
+
+    <article data-guide-page="wild" hidden>
+     <p class="guide-kicker">WILDERNESS · 旅途与荒野</p>
+     <h3>走远一点，也活着回来</h3>
+     <p class="guide-lead">离开聚落之后，地块会按需加载，荒野里有可采集的月草、矿道与游侠营地，也有天黑以后出现的狼。</p>
+     <div class="guide-cards">
+      <div class="guide-card"><h4>行囊与使用</h4><p><kbd>1</kbd>–<kbd>9</kbd> 选择快捷栏，<kbd>F</kbd> 使用选中物品，<kbd>H</kbd> 饮水。</p><p>负重超过 35 kg 会放慢脚步。生命耗尽最多损失 5 金铢，并在原地恢复 50 生命。</p></div>
+      <div class="guide-card"><h4>夜狼与自卫</h4><p>夜狼在 <b>18:00 至次日 07:00</b> 出没于鹿群栖息地（如月萤林）。</p><p><kbd>Q</kbd> 挥击、<kbd>R</kbd> 霜火、<kbd>Z</kbd> 格挡、<kbd>X</kbd> 闪避。驱退狼群可得 6 金铢，同一地块当日不重复。</p></div>
+      <div class="guide-card"><h4>营地与地标</h4><p>在大地块的营地、月萤林等地点附近按空格，可以前往该地点；营火能补满水囊。</p><p>按 <kbd>M</kbd> 看地区地图，<kbd>G</kbd> 返回世界地图，<kbd>Esc</kbd> 逐层收起交互。</p></div>
+     </div>
+     <h4>别急着逞强</h4>
+     <p>锁甲会让狼咬的伤害减半，挥击够到 3.3 米内的目标，霜火可以打到 38 米外。铁剑、锁甲和清水都是提前准备的东西，不是回头再找的东西。</p>
+     <div class="guide-note"><strong>夜里赶路不是好主意</strong>狼只在夜间出现；白天赶路更安全。寒冬会抬高北坡威胁并影响作物，出门前看一眼季节。</div>
+    </article>
+
+    <article data-guide-page="create" hidden>
+     <p class="guide-kicker">WORLD ATELIER · 创造与编辑</p>
+     <h3>把一个想法放上地图</h3>
+     <p class="guide-lead">在轨道视角，右键任意地块会打开统一编辑器。地图、地形、国家、阵营与文明区域共用一套撤销与存档。</p>
+     <div class="guide-cards">
+      <div class="guide-card"><h4>画地形与疆域</h4><p>在「绘制」里选择地形笔刷，拖动改变地貌、海拔与样式；改为海洋会清除该格领土和建筑。</p><p>在「国家」与「阵营」页用笔刷圈地；阵营以整个国家为单位生效。</p><small>选择单块编辑可切回查看；Shift + 拖动移动视图。</small></div>
+      <div class="guide-card"><h4>立一座城</h4><p>右键地块，在编辑器里选择聚落模型、城市规划与主楼层数；三级及以上聚落会自动发展周边。</p><p>标注地点后，可以给它人口、威胁等级与一段描述。</p><small>手动主楼支持 1–128 层；留空则按生成规则。</small></div>
+      <div class="guide-card"><h4>种子与外部模型</h4><p>「星球」页可输入任意短语、数字或完整世界码生成新世界，切换前自动备份。</p><p>按 <kbd>B</kbd> →「模型」可导入 GLB 2.0，替换冒险者、居民、房屋或门扇。</p><small>GLB 上限 16 MB、512 节点、15 万三角面；模型不随地图导出。</small></div>
+     </div>
+     <h4>扩大当前地图</h4>
+     <p>默认起始地图是 1,962 块、每块 10 公顷的轻量世界；在「星球 → 地图」选择「扩大当前地图 · 每块 100 km²」，会先备份再扩成标准冒险星球。扩大后打开一座王都，在「地块全景」点击带距离的地名，可前往庄园、驿站或集市。</p>
+     <p class="guide-fine">导入 / 导出的 JSON 只包含地图。世界生成按种子确定初始地形与聚落，旅程进度独立保存；清空网站数据会删除本机旅程与外部模型。</p>
+    </article>
+
+    <article data-guide-page="keys" hidden>
+     <p class="guide-kicker">QUICK REFERENCE · 操作速查</p>
+     <h3>手放在哪里</h3>
+     <table class="guide-keys">
+      <thead><tr><th scope="col">地图与编辑</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+       <tr><td>拖动 / 滚轮 / 双击地块</td><td>旋转地图、缩放视野、进入该地块探索</td></tr>
+       <tr><td>右键地块 / Shift + 拖动</td><td>打开地块编辑器 / 平移视图</td></tr>
+       <tr><td>Ctrl + Z / Ctrl + Y</td><td>撤销 / 重做</td></tr>
+       <tr><td><kbd>?</kbd> / 右上角「手册」</td><td>打开这本手册</td></tr>
+      </tbody>
+     </table>
+     <table class="guide-keys">
+      <thead><tr><th scope="col">探索中</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+       <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>Shift</kbd></td><td>移动 / 奔跑（消耗体力）</td></tr>
+       <tr><td><kbd>E</kbd> 或右键 / <kbd>F</kbd></td><td>交谈、开门、采集、交易 / 使用快捷栏物品</td></tr>
+       <tr><td><kbd>1</kbd>–<kbd>9</kbd> / <kbd>H</kbd></td><td>选择快捷栏 / 饮水</td></tr>
+       <tr><td><kbd>B</kbd> 或 <kbd>I</kbd> / <kbd>C</kbd> / <kbd>P</kbd></td><td>旅程手册 / 角色与装备 / 操作与显示设置</td></tr>
+       <tr><td><kbd>M</kbd> / <kbd>V</kbd> / <kbd>L</kbd></td><td>地区地图 / 切换第一或第三人称 / 捕获或释放鼠标</td></tr>
+       <tr><td><kbd>空格</kbd> / <kbd>G</kbd> / <kbd>Esc</kbd></td><td>回到人物 / 返回世界地图 / 逐层收起交互</td></tr>
+       <tr><td><kbd>Q</kbd> <kbd>R</kbd> <kbd>Z</kbd> <kbd>X</kbd></td><td>挥击 / 霜火 / 格挡 / 闪避</td></tr>
+       <tr><td><kbd>?</kbd></td><td>打开这本手册</td></tr>
+      </tbody>
+     </table>
+     <table class="guide-keys">
+      <thead><tr><th scope="col">触屏</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+       <tr><td>单指拖动 / 双指缩放</td><td>旋转星球、环视街道 / 拉近或拉远</td></tr>
+       <tr><td>点按地块 / 双击地块</td><td>打开属性 / 进入探索</td></tr>
+       <tr><td>底栏「浏览 · 绘制 · 编辑 · 探索」</td><td>切换模式</td></tr>
+       <tr><td>顶栏「☰ 疆域」/ 右上角「手册」</td><td>打开星球、视图、图层、导入导出与手册</td></tr>
+       <tr><td>探索中左下摇杆 / 右下「奔跑」与「互动」</td><td>移动 / 奔跑、交谈、开门与采集</td></tr>
+      </tbody>
+     </table>
+     <div class="guide-note"><strong>随时回到这里</strong>按 <kbd>?</kbd>，或点击右上角「手册」；探索中，它也在右下角快捷键里。设置面板和触屏菜单里同样能找到它。</div>
+     <p class="guide-fine">疆域 · 轨道观测系统 · 本手册内容随当前世界与版本更新。</p>
+    </article>
+   </div>
+  </div>
+ </div>
+</dialog>
+<script src="three.min.js"></script><script src="glb-loader.js"></script><script src="model-library.js?v=trail11"></script><script src="grid.js?v=trail11"></script><script src="terrain.js"></script><script src="biomes.js?v=trail11"></script><script src="geography.js?v=trail12"></script><script src="world.js?v=trail11"></script><script src="civilization.js?v=trail11"></script><script src="projection.js"></script><script src="relief.js?v=trail11"></script><script src="landscapes.js?v=trail11"></script><script src="settlements.js"></script><script src="urban.js?v=trail11"></script><script src="modules.js?v=trail11"></script><script src="civic-editor.js?v=trail11"></script><script src="spin.js?v=trail11"></script><script src="entities.js?v=trail11"></script><script src="realm-views.js?v=trail11"></script><script src="kingdom.js?v=trail11"></script><script src="seasons.js?v=trail11"></script><script src="commerce.js?v=trail11"></script><script src="homestead.js?v=trail11"></script><script src="wild-life.js?v=trail11"></script><script src="realm-life.js?v=trail11"></script><script src="travel.js?v=trail11"></script><script src="survey-land.js?v=trail11"></script><script src="expanse.js?v=trail11"></script><script src="survey-model.js?v=trail11"></script><script src="ranger.js?v=trail11"></script><script src="adventure.js?v=trail11"></script><script src="survey.js?v=trail12"></script><script src="guide.js?v=trail12"></script><script src="terminal.js?v=trail12"></script><script src="mobile.js?v=trail11"></script></body></html>
 

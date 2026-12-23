@@ -288,8 +288,8 @@ function show(){
  if(tab===2)brushSize(detail)
  }
  let buttons=el('div','');buttons.className='actions'
- if(tab!==1)buttons.append(action('编辑'+(tab?tabs[tab]:'地块'),()=>tab?edit(false):editCell(p.tileId,sel[0]),true))
- if(!tab)buttons.prepend(action('地块详图',()=>survey.open(p.tileId),true))
+ if(tab!==1)buttons.append(action('编辑'+(tab?tabs[tab]:'地块'),()=>tab?edit(false):editCell(p.tileId,sel[0]),tab!==0))
+ if(!tab)buttons.prepend(action('进入探索',()=>survey.open(p.tileId),true))
  if(!tab)buttons.append(action('聚焦地块',()=>{
    if(flat)plane.zoom=Math.max(4.3,plane.zoom);else mag=Math.max(mag,3.7)
    focusPoint(p)
@@ -299,7 +299,7 @@ function show(){
  el('h2','暂无'+(tab?tabs[tab]:'地点'))
  detail.append(action(tab?'＋ 新增':'标注地块',tab?()=>edit(true):addSite,true))
  }
- let hint=placing?'点击目标地块，编辑资料并选择建筑模型。':['单击看属性，右键编辑，双击进入地块。',['选择模块后拖动放置，海洋会清除领土。','每次操作升高一层，海洋升为平原。','每次操作降低一层，降至海平面会清除领土。','拖过地块复制其模块和高度。','点选地块可单独更换样式。上下拖动调海拔，海面上拉生成平原。','右键编辑地块。选择自动适配可恢复区域变化。'][op],'在陆地上绘制国家边界。','拖过国家，为该国设置阵营。',civBrush?'拖动 · '+regionTools[civBrush]+'，选择单块编辑可切换为查看。':'同国相邻城区合并，城墙沿外缘生成。道路跨河自动架桥。三级及以上可发展周边。'][tab]
+ let hint=placing?'点击目标地块，编辑资料并选择建筑模型。':['单击看属性，右键编辑，双击进入探索。',['选择模块后拖动放置，海洋会清除领土。','每次操作升高一层，海洋升为平原。','每次操作降低一层，降至海平面会清除领土。','拖过地块复制其模块和高度。','点选地块可单独更换样式。上下拖动调海拔，海面上拉生成平原。','右键编辑地块。选择自动适配可恢复区域变化。'][op],'在陆地上绘制国家边界。','拖过国家，为该国设置阵营。',civBrush?'拖动 · '+regionTools[civBrush]+'，选择单块编辑可切换为查看。':'同国相邻城区合并，城墙沿外缘生成。道路跨河自动架桥。三级及以上可发展周边。'][tab]
  if(tab===1&&op===0)hint=terrainKinds[sel[1]][4]+(paintStyle?'　固定样式会保留。选回自动适配后重新涂刷即可解除。':'　样式随纬度、海拔和周边地形自动变化。')
  if(turning)hint=flat?'拖动地图，右键调整角度，点击“继续编辑”完成。':'拖动星球旋转，点击“继续编辑”或选择模块结束旋转。'
  if(tab)detail.append(action(turning?'继续编辑':flat?'平移地图':'旋转星球',()=>{turning=!turning;show()},turning))
@@ -426,6 +426,7 @@ function switchTo(i){
 }
 for(const b of document.querySelectorAll('[data-sub]'))b.onclick=()=>switchTo(+b.dataset.sub)
 document.querySelectorAll('[data-tab]').forEach((b,i)=>{if(i<4)b.onclick=()=>switchTo(i)})
+$('#guideButton').onclick=()=>guide.open()
 function changed(old,updated=false){
  if(old!==snapshot()){back.push(old);if(back.length>50)back.shift();forward=[];save()}
  refresh(updated)
@@ -983,7 +984,8 @@ cv.onwheel=e=>{
  spin.pointer(e)
 }
 onkeydown=e=>{
- if(dialog.open||$('#survey').open||drag)return
+ if(dialog.open||$('#survey').open||$('#guide').open||drag)return
+ if(e.key==='?'){e.preventDefault();if(!e.repeat)guide.open();return}
  if(e.key==='Escape')switchTo(0)
  if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key)){e.preventDefault();$(e.key==='y'||e.shiftKey?'#redo':'#undo').click()}
 }
