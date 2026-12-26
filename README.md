@@ -4,6 +4,18 @@
 
 一个用 JavaScript 和 Three.js 构建的剑与魔法世界。你可以从星球尺度编辑地貌和文明，再走到街上，推门走进旅店，和屋主交谈。地形、建筑、家具和角色由代码生成。项目处于原型阶段，已加入版本化世界码和米制地形。
 
+## AI 美术工作流程（Blender → UE5）
+
+这套流程用于 UE5 + Blender 侧的 3D 美术生产；当前网页原型的运行方式和「外部模型」中的 GLB 替换方式不变。完整步骤、提示词模板和验收清单见 [UE5 + Blender AI 美术工作流程](docs/ue5-blender-ai-workflow.md)。流程依据教程《154-【UE5】使用AI操控Blender和UE5做出这个场景》，并对照开源 [Sensei Environment Workflow](https://github.com/UnrealSensei/sensei-environment-workflow) 的检查点整理。
+
+1. **参考图先行**：先用实拍图、ChatGPT/Gemini 生图或概念图确定唯一主参考，批准后再进入 3D。
+2. **灰模与清单**：按真实尺寸搭建灰模、匹配参考相机，为每个物体决定做法——硬表面、精确尺寸和重复件用 AI 建模，有机形和复杂细碎物体用 3D 生成，已有资产优先复用；只改材质时用 Retexture，不重建模型。
+3. **三次人工审核**：灰模构图、资产质量、灯光场景；「一口气跑完」模式只用于草案。
+4. **材质一步到位**：BaseColor 之外要补齐粗糙度、金属度、法线等 PBR 数据；先生成单物体参考图再转 3D，避免反复盲试。Blender 与 UE 的法线方向和 ORM 打包需按项目规范处理。
+5. **UE5 与 PvP 验收**：在 UE 中重建母材质和实例，检查 Nanite/LOD 与打包性能；服务器碰撞和命中只使用简单碰撞体，可破坏物预碎成可同步的凸块，按 8 人规模做压力测试。许可证与 AI 生成记录要留档。
+
+常用工具：AI agent（Claude Code / Claude Desktop / ChatGPT Codex 桌面端）、Blender 5.2+ 与 Blender Lab MCP、可选 [Marso Studio](https://marso.app/)（PBR、Retexture、3D 生成、个人库与 UE 插件）、可选 Sensei Environment Workflow、UE5。模型名、软件版本与价格均为 2026 年 12 月信息，使用前以官网为准。
+
 ## 疆域手册
 
 第一次打开网站时，按 **?** 或点击顶部「手册」查看《疆域手册》。它是一份随当前世界更新的野外笔记：启程、世界档案、城镇与生计、旅途与荒野、创造与编辑、操作速查共六章。
